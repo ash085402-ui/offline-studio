@@ -1,18 +1,21 @@
 import React from 'react'
 import {
-  Activity, Ellipsis, FilePlus2, FileText, Menu, Printer, ShieldCheck, Sparkles, Upload, X
+  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, ShieldCheck, Sparkles, Upload, X
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
+import { FileLibraryModal } from './FileLibraryModal'
+import { LocalSecuritySettings } from './LocalSecurity'
 
 export function MobileStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
   busy, message, setMessage, pageCount, editing, toggleEditing,
-  openPrintPreview, closeSelectedFile, fileInputRef, handleUpload, viewerRef,
-  fileDrawerOpen, setFileDrawerOpen, menuOpen, setMenuOpen, formatBytes,
+  openPrintPreview, closeSelectedFile, fileInputRef, handleUpload, viewerRef, directoryInputRef, folders,
+  fileDrawerOpen, setFileDrawerOpen, menuOpen, setMenuOpen, formatBytes, removeFile,
   FILE_CATEGORIES, openCategories, setOpenCategories, resourceMemory, createModalOpen, setCreateModalOpen,
+  pinHash, createPin, removePin, pinInput, setPinInput, pinSetup, setPinSetup, securityMessage, lockApp,
   createDocument, newDocTitle, setNewDocTitle, newDocText, setNewDocText,
   newDocFormat, setNewDocFormat, newDocOutputFormat, setNewDocOutputFormat, PAPER_SIZES,
-  formatMenuOpen, setFormatMenuOpen, fileCategory, setFileCategory
+  fileCategory, setFileCategory
 }) {
   return (
     <div className="mobile-studio-wrapper" style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100vh', overflow: 'hidden' }}>
@@ -20,13 +23,12 @@ export function MobileStudio({
         <div className="topbar-leading" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button className="icon-button" onClick={() => setMenuOpen(true)} aria-label="Մենյու"><Menu size={20} /></button>
           {activeView === 'documents' ? <div className="format-menu-anchor">
-            <button className="icon-button format-menu-trigger" onClick={() => setFormatMenuOpen(!formatMenuOpen)} aria-label="Ֆայլերի ձևաչափեր" aria-expanded={formatMenuOpen}><Ellipsis size={20} /></button>
-            {formatMenuOpen && <div className="format-menu" role="menu">
-              <p>Ֆայլերի ձևաչափեր</p>
-              <button role="menuitem" onClick={() => { setFileCategory('all'); setFileDrawerOpen(true); setMenuOpen(false); setFormatMenuOpen(false) }}><span>Բոլոր ձևաչափերը</span><small>{files.length}</small></button>
-              {FILE_CATEGORIES.map((category) => <button key={category.id} role="menuitem" onClick={() => { setFileCategory(category.id); setFileDrawerOpen(true); setMenuOpen(false); setFormatMenuOpen(false) }}><span>{category.label}</span><small>{files.filter((file) => category.kinds.includes(file.kind)).length}</small></button>)}
-            </div>}
+            <button className="icon-button format-menu-trigger" onPointerDown={(event) => event.stopPropagation()} onClick={() => setFileDrawerOpen((isOpen) => !isOpen)} aria-label="Ֆայլերի ցանկ" aria-expanded={fileDrawerOpen}><EllipsisVertical size={20} /></button>
             <span className="studio-wordmark">Offline Studio</span>
+            <FileLibraryModal open={fileDrawerOpen} onClose={() => setFileDrawerOpen(false)} files={files}
+              categories={FILE_CATEGORIES} fileCategory={fileCategory} setFileCategory={setFileCategory}
+              folders={folders} directoryInputRef={directoryInputRef} fileInputRef={fileInputRef} formatBytes={formatBytes}
+              setSelectedId={setSelectedId} setActiveView={setActiveView} onDelete={removeFile} />
           </div> : <span className="topbar-path" style={{ fontSize: '13px' }}><b>MOBILE</b> / {activeView.toUpperCase()}</span>}
         </div>
         <div className="topbar-actions">
@@ -39,6 +41,7 @@ export function MobileStudio({
           {activeView === 'documents' && <>
             <button className="button button-quiet" onClick={() => fileInputRef.current?.click()} aria-label="Բացել ֆայլ"><Upload size={14} /></button>
             <input ref={fileInputRef} className="visually-hidden" type="file" multiple accept=".docx,.doc,.pdf,.xlsx,.xls,.csv,.txt,.rtf,.png,.jpg,.jpeg" onChange={handleUpload} />
+            <input ref={directoryInputRef} className="visually-hidden" type="file" multiple webkitdirectory="" onChange={handleUpload} />
           </>}
         </div>
       </header>
@@ -85,10 +88,10 @@ export function MobileStudio({
 
         {activeView === 'documents' && (
           <div style={{ flex: 1, display: 'flex', flexDirection: 'column', height: '100%' }}>
-            <div style={{ padding: '10px 16px', background: '#111b2d', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#e2e8f0', fontSize: '13px' }}>{selectedId ? 'Ընթերցող' : 'Ֆայլեր չկան ընտրված'}</span>
+            {selectedId && <div style={{ padding: '10px 16px', background: '#111b2d', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ color: '#e2e8f0', fontSize: '13px' }}>Ընթերցող</span>
               <button className="button button-outline" style={{ fontSize: '12px', padding: '4px 10px' }} onClick={() => setFileDrawerOpen(true)}>Ցանկ</button>
-            </div>
+            </div>}
             <div ref={viewerRef} style={{ flex: 1, overflow: 'auto', padding: '12px', background: '#050811' }} className="document-pages" />
           </div>
         )}
@@ -97,30 +100,12 @@ export function MobileStudio({
           <div style={{ padding: '16px', color: '#fff' }}>
             <h3>Անվտանգություն</h3>
             <p style={{ color: '#94a3b8', marginTop: '8px' }}>Տվյալները պահվում են սարքի հիշողության մեջ։</p>
+            <LocalSecuritySettings configured={Boolean(pinHash)} locked={false} onLock={lockApp}
+              onCreatePin={createPin} onRemovePin={removePin} pinInput={pinInput} setPinInput={setPinInput}
+              pinSetup={pinSetup} setPinSetup={setPinSetup} securityMessage={securityMessage} />
           </div>
         )}
 
-        {fileDrawerOpen && (
-          <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', zIndex: 1100, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-            <div style={{ background: '#0b1220', maxHeight: '80vh', borderTopLeftRadius: '16px', borderTopRightRadius: '16px', padding: '20px', display: 'flex', flexDirection: 'column' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '15px' }}>
-                <h3 style={{ color: '#fff', fontSize: '16px' }}>Ֆայլեր ({files.length})</h3>
-                <button className="icon-button" onClick={() => setFileDrawerOpen(false)}><X size={18} /></button>
-              </div>
-              <div style={{ overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {files.filter((file) => fileCategory === 'all' || FILE_CATEGORIES.find((category) => category.id === fileCategory)?.kinds.includes(file.kind)).map((file) => (
-                  <button key={file.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '10px', background: '#111b2d', border: 0, borderRadius: '8px', color: '#fff', textAlign: 'left' }} onClick={() => { setSelectedId(file.id); setFileDrawerOpen(false); setActiveView('documents') }}>
-                    <FileText size={18} color="#90cdf4" />
-                    <div style={{ overflow: 'hidden' }}>
-                      <div style={{ fontWeight: '500', fontSize: '13px', whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden' }}>{file.name}</div>
-                      <small style={{ color: '#94a3b8' }}>{formatBytes(file.size)}</small>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
       </main>
       <CreateDocumentModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} onCreate={createDocument}
         title={newDocTitle} setTitle={setNewDocTitle} text={newDocText} setText={setNewDocText}

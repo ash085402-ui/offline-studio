@@ -1,14 +1,16 @@
 import React from 'react'
 import {
-  Activity, ChevronDown, Database, Ellipsis, FileText, Pencil, Printer, Search,
+  Activity, ChevronDown, Database, EllipsisVertical, FileText, Pencil, Printer, Search,
   ShieldCheck, Sparkles, Upload, X
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
+import { FileLibraryModal } from './FileLibraryModal'
+import { LocalSecuritySettings } from './LocalSecurity'
 
 export function DesktopStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
   busy, message, setMessage, pageCount, editing, toggleEditing,
-  openPrintPreview, closeSelectedFile, fileInputRef, handleUpload, viewerRef,
+  openPrintPreview, closeSelectedFile, fileInputRef, handleUpload, viewerRef, directoryInputRef, folders,
   findOpen, setFindOpen, findMode, openFindPanel, findQuery, setFindQuery,
   findCount, findIndex, replaceQuery, setReplaceQuery, replaceAllMatches,
   moveFindResult, goToPage, setGoToPage, navigateToPage, paperSize,
@@ -16,9 +18,9 @@ export function DesktopStudio({
   pageRange, setPageRange, printDocument, previewRef, createModalOpen, setCreateModalOpen,
   openCreateModal, createDocument, newDocTitle, setNewDocTitle, newDocText,
   setNewDocText, newDocFormat, setNewDocFormat, newDocOutputFormat, setNewDocOutputFormat, pinHash, createPin, unlock,
-  removePin, pinInput, setPinInput, pinSetup, setPinSetup, resourceMemory,
+  removePin, pinInput, setPinInput, pinSetup, setPinSetup, resourceMemory, securityMessage, lockApp,
   formatBytes, FILE_CATEGORIES, PAPER_SIZES, openCategories, setOpenCategories,
-  formatMenuOpen, setFormatMenuOpen, fileCategory, setFileCategory,
+  fileDrawerOpen, setFileDrawerOpen, fileCategory, setFileCategory,
   renamingId, renameValue, setRenameValue, saveRename, removeFile, openFileMenuId,
   setOpenFileMenuId, fileMenuRef
 }) {
@@ -49,15 +51,12 @@ export function DesktopStudio({
           <div className="topbar-leading">
             {activeView === 'documents' ? (
               <div className="format-menu-anchor">
-                <button className="icon-button format-menu-trigger" onClick={() => setFormatMenuOpen(!formatMenuOpen)} aria-label="Ֆայլերի ձևաչափեր" aria-expanded={formatMenuOpen}><Ellipsis size={20} /></button>
-                {formatMenuOpen && <div className="format-menu" role="menu">
-                  <p>Ֆայլերի ձևաչափեր</p>
-                  <button role="menuitem" onClick={() => { setFileCategory('all'); setOpenCategories(Object.fromEntries(FILE_CATEGORIES.map((item) => [item.id, true]))); setSearch(''); setFormatMenuOpen(false) }}><span>Բոլոր ձևաչափերը</span><small>{files.length}</small></button>
-                  {FILE_CATEGORIES.map((category) => <button key={category.id} role="menuitem" onClick={() => { setFileCategory(category.id); setOpenCategories(Object.fromEntries(FILE_CATEGORIES.map((item) => [item.id, item.id === category.id]))); setSearch(''); setFormatMenuOpen(false) }}>
-                    <span>{category.label}</span><small>{files.filter((file) => category.kinds.includes(file.kind)).length}</small>
-                  </button>)}
-                </div>}
+                <button className="icon-button format-menu-trigger" onPointerDown={(event) => event.stopPropagation()} onClick={() => setFileDrawerOpen((isOpen) => !isOpen)} aria-label="Ֆայլերի ցանկ" aria-expanded={fileDrawerOpen}><EllipsisVertical size={20} /></button>
                 <span className="studio-wordmark">Offline Studio</span>
+                <FileLibraryModal open={fileDrawerOpen} onClose={() => setFileDrawerOpen(false)} files={files}
+                  categories={FILE_CATEGORIES} fileCategory={fileCategory} setFileCategory={setFileCategory}
+                  folders={folders} directoryInputRef={directoryInputRef} fileInputRef={fileInputRef} formatBytes={formatBytes}
+                  setSelectedId={setSelectedId} setActiveView={setActiveView} onDelete={removeFile} />
               </div>
             ) : <span className="topbar-path">DESKTOP STUDIO <span>/</span> {activeView.toUpperCase()}</span>}
           </div>
@@ -72,6 +71,7 @@ export function DesktopStudio({
             {activeView === 'documents' && <>
               <button className="button button-quiet" onClick={() => fileInputRef.current?.click()}><Upload size={15} /><span>Բացել ֆայլ</span></button>
               <input ref={fileInputRef} className="visually-hidden" type="file" multiple accept=".docx,.doc,.pdf,.xlsx,.xls,.csv,.txt,.rtf,.png,.jpg,.jpeg" onChange={handleUpload} />
+              <input ref={directoryInputRef} className="visually-hidden" type="file" multiple webkitdirectory="" onChange={handleUpload} />
             </>}
           </div>
         </header>
@@ -142,6 +142,9 @@ export function DesktopStudio({
           <div className="page-content security-page">
             <h1 style={{ color: '#fff' }}>Անվտանգություն և Կարգավորումներ</h1>
             <p>Տվյալները պահվում են բացառապես ձեր համակարգչի IndexedDB-ում։</p>
+            <LocalSecuritySettings configured={Boolean(pinHash)} locked={false} onLock={lockApp}
+              onCreatePin={createPin} onRemovePin={removePin} pinInput={pinInput} setPinInput={setPinInput}
+              pinSetup={pinSetup} setPinSetup={setPinSetup} securityMessage={securityMessage} />
           </div>
         )}
       </main>

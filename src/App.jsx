@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DesktopStudio } from './components/DesktopStudio'
 import { MobileStudio } from './components/MobileStudio'
+import { PinLockScreen } from './components/LocalSecurity'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import './App.css'
 import './home.css'
 import './responsive.css'
 
 const DB_NAME = 'offline-studio-v10'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const FILE_STORE = 'files'
 const CONFIG_STORE = 'config'
+const FOLDER_STORE = 'folders'
 const FILE_CATEGORIES = [
   { id: 'Word', label: 'Word', kinds: ['Word'] },
   { id: 'PDF', label: 'PDF', kinds: ['PDF'] },
   { id: 'Excel', label: 'Excel', kinds: ['Excel'] },
-  { id: 'Images', label: 'Պատկերներ', kinds: ['JPG', 'PNG'] },
-  { id: 'other', label: 'Այլ փաստաթղթեր', kinds: ['Փաստաթուղթ'] },
 ]
 const PAPER_SIZES = {
   A0: { label: 'A0', width: 841, height: 1189 },
@@ -56,6 +56,7 @@ function openDatabase() {
       const database = request.result
       if (!database.objectStoreNames.contains(FILE_STORE)) database.createObjectStore(FILE_STORE, { keyPath: 'id' })
       if (!database.objectStoreNames.contains(CONFIG_STORE)) database.createObjectStore(CONFIG_STORE, { keyPath: 'key' })
+      if (!database.objectStoreNames.contains(FOLDER_STORE)) database.createObjectStore(FOLDER_STORE, { keyPath: 'path' })
     }
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
@@ -79,6 +80,9 @@ const putFile = (file) => storeRequest(FILE_STORE, 'readwrite', (store) => store
 const getFile = (id) => storeRequest(FILE_STORE, 'readonly', (store) => store.get(id))
 const listFiles = () => storeRequest(FILE_STORE, 'readonly', (store) => store.getAll())
 const deleteFile = (id) => storeRequest(FILE_STORE, 'readwrite', (store) => store.delete(id))
+const putFolder = (folder) => storeRequest(FOLDER_STORE, 'readwrite', (store) => store.put(folder))
+const listFolders = () => storeRequest(FOLDER_STORE, 'readonly', (store) => store.getAll())
+const deleteFolder = (path) => storeRequest(FOLDER_STORE, 'readwrite', (store) => store.delete(path))
 const getConfig = (key) => storeRequest(CONFIG_STORE, 'readonly', (store) => store.get(key))
 const setConfig = (key, value) => storeRequest(CONFIG_STORE, 'readwrite', (store) => store.put({ key, value }))
 const removeConfig = (key) => storeRequest(CONFIG_STORE, 'readwrite', (store) => store.delete(key))
@@ -100,10 +104,14 @@ function formatBytes(bytes = 0) {
   return `${(bytes / 1024 ** index).toFixed(index ? 1 : 0)} ${units[index]}`
 }
 
-async function hashPin(pin) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pin))
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+async function hashPin(pin, salt) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits'])
+  const saltBytes = Uint8Array.from(salt.match(/.{2}/g), (byte) => Number.parseInt(byte, 16))
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: saltBytes, iterations: 210000 }, key, 256)
+  return [...new Uint8Array(bits)].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 }
+
+const randomSalt = () => [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 
 function downloadBlob(blob, fileName) {
   const url = URL.createObjectURL(blob)
@@ -298,6 +306,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [fileDrawerOpen, setFileDrawerOpen] = useState(false)
   const [files, setFiles] = useState([])
+  const [folders, setFolders] = useState([])
   const [selectedId, setSelectedId] = useState(null)
   const [selectedFile, setSelectedFile] = useState(null)
   const [renamingId, setRenamingId] = useState(null)
@@ -318,6 +327,8 @@ export default function App() {
   const [locked, setLocked] = useState(false)
   const [pinInput, setPinInput] = useState('')
   const [pinSetup, setPinSetup] = useState('')
+  const [securityReady, setSecurityReady] = useState(false)
+  const [securityMessage, setSecurityMessage] = useState('')
   const [resourceMemory, setResourceMemory] = useState(0)
   const [textContent, setTextContent] = useState('')
   const [newDocTitle, setNewDocTitle] = useState('')
@@ -325,7 +336,6 @@ export default function App() {
   const [newDocFormat, setNewDocFormat] = useState('A4')
   const [newDocOutputFormat, setNewDocOutputFormat] = useState('docx')
   const [createModalOpen, setCreateModalOpen] = useState(false)
-  const [formatMenuOpen, setFormatMenuOpen] = useState(false)
   const [fileCategory, setFileCategory] = useState('all')
   const [findOpen, setFindOpen] = useState(false)
   const [findMode, setFindMode] = useState('find')
@@ -342,6 +352,7 @@ export default function App() {
   const previewRef = useRef(null)
   const fileMenuRef = useRef(null)
   const fileInputRef = useRef(null)
+  const directoryInputRef = useRef(null)
 
   useEffect(() => {
     const handleResize = () => setIsMobileDevice(window.innerWidth <= 768)
@@ -357,6 +368,10 @@ export default function App() {
     const records = [...recordsById.values()]
     records.sort((a, b) => b.addedAt - a.addedAt)
     setFiles(records)
+  }, [])
+
+  const refreshFolders = useCallback(async () => {
+    try { setFolders(await listFolders()) } catch (error) { console.warn(error) }
   }, [])
 
   const saveFileRecord = (record) => {
@@ -379,7 +394,23 @@ export default function App() {
 
   useEffect(() => {
     refreshFiles().catch(() => { })
-  }, [refreshFiles])
+    refreshFolders().catch(() => { })
+  }, [refreshFiles, refreshFolders])
+
+  useEffect(() => {
+    let active = true
+    getConfig('pin').then((record) => {
+      if (!active) return
+      const config = record?.value || null
+      setPinHash(config)
+      setLocked(Boolean(config))
+    }).catch((error) => {
+      console.warn(error)
+    }).finally(() => {
+      if (active) setSecurityReady(true)
+    })
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     if (!selectedId) {
@@ -499,12 +530,20 @@ export default function App() {
     setBusy(true)
     try {
       for (const file of incoming) {
+        const folderPath = file.webkitRelativePath?.split('/').slice(0, -1).join('/') || ''
+        if (folderPath) {
+          const segments = folderPath.split('/')
+          for (let index = 1; index <= segments.length; index += 1) {
+            await putFolder({ path: segments.slice(0, index).join('/'), addedAt: Date.now() })
+          }
+        }
         const fileUrl = await createSafeFileUrl(file)
-        const record = { id: crypto.randomUUID(), name: file.name, kind: classifyFile(file), size: file.size, type: file.type, addedAt: Date.now(), blob: file, fileUrl }
+        const record = { id: crypto.randomUUID(), name: file.name, kind: classifyFile(file), size: file.size, type: file.type, addedAt: Date.now(), blob: file, fileUrl, folderPath }
         saveFileRecord(record)
         setSelectedId(record.id)
       }
       await refreshFiles()
+      await refreshFolders()
       setFileCategory('all')
       setActiveView('documents')
     } finally {
@@ -593,7 +632,7 @@ export default function App() {
 
     const record = {
       id: crypto.randomUUID(), name: `${title}.${output.extension}`, kind: output.kind, size: blob.size,
-      type: output.type, addedAt: Date.now(), blob, paperSize: newDocFormat, orientation: 'portrait',
+      type: output.type, addedAt: Date.now(), blob, paperSize: newDocFormat, orientation: 'portrait', folderPath: '',
     }
     saveFileRecord(record)
     await refreshFiles()
@@ -611,9 +650,53 @@ export default function App() {
       setBusy(false)
     }
   }
-  const createPin = () => { }
-  const unlock = () => { }
-  const removePin = () => { }
+  const createPin = async () => {
+    try {
+      const salt = randomSalt()
+      const config = { salt, hash: await hashPin(pinSetup, salt) }
+      await setConfig('pin', config)
+      setPinHash(config)
+      setPinSetup('')
+      setSecurityMessage('')
+      return true
+    } catch (error) {
+      console.warn(error)
+      setSecurityMessage('PIN-ը չհաջողվեց պահպանել։')
+      return false
+    }
+  }
+  const unlock = async () => {
+    try {
+      if (pinHash && await hashPin(pinInput, pinHash.salt) === pinHash.hash) {
+        setLocked(false)
+        setPinInput('')
+        setSecurityMessage('')
+      } else {
+        setSecurityMessage('PIN-ը սխալ է։')
+      }
+    } catch (error) {
+      console.warn(error)
+      setSecurityMessage('Չհաջողվեց ստուգել PIN-ը։')
+    }
+  }
+  const removePin = async () => {
+    try {
+      if (!pinHash || await hashPin(pinInput, pinHash.salt) !== pinHash.hash) {
+        setSecurityMessage('PIN-ը սխալ է։')
+        return false
+      }
+      await removeConfig('pin')
+      setPinHash('')
+      setPinInput('')
+      setLocked(false)
+      setSecurityMessage('')
+      return true
+    } catch (error) {
+      console.warn(error)
+      setSecurityMessage('PIN-ը չհաջողվեց հեռացնել։')
+      return false
+    }
+  }
   const replaceAllMatches = () => { }
   const moveFindResult = () => { }
   const navigateToPage = () => { }
@@ -621,8 +704,36 @@ export default function App() {
   const changePreviewPage = () => { }
   const openFindPanel = () => { }
   const toggleEditing = () => setEditing(!editing)
-  const removeFile = (id) => setFiles(files.filter(f => f.id !== id))
+  const removeFile = async (id) => {
+    try {
+      const removedFile = files.find((file) => file.id === id) || memoryFilesRef.current.get(id)
+      await deleteFile(id)
+      memoryFilesRef.current.delete(id)
+      const fileUrl = objectUrlsRef.current.get(id)
+      if (fileUrl) revokeFileUrl(fileUrl)
+      objectUrlsRef.current.delete(id)
+      const remainingFiles = files.filter((file) => file.id !== id)
+      setFiles(remainingFiles)
+      if (removedFile?.folderPath) {
+        const emptyFolders = folders.filter((folder) => (
+          (removedFile.folderPath === folder.path || removedFile.folderPath.startsWith(`${folder.path}/`)) &&
+          !remainingFiles.some((file) => file.folderPath === folder.path || file.folderPath?.startsWith(`${folder.path}/`))
+        ))
+        await Promise.all(emptyFolders.map((folder) => deleteFolder(folder.path)))
+        if (emptyFolders.length) await refreshFolders()
+      }
+      if (selectedId === id) closeSelectedFile()
+      return true
+    } catch (error) {
+      console.warn(error)
+      setMessage('Ֆայլը չհաջողվեց ջնջել։')
+      return false
+    }
+  }
   const saveRename = () => { }
+
+  if (!securityReady) return <main className="pin-lock-screen"><p>Բեռնվում է տեղային անվտանգությունը…</p></main>
+  if (locked) return <PinLockScreen pinInput={pinInput} setPinInput={setPinInput} onUnlock={unlock} securityMessage={securityMessage} />
 
   if (isMobileDevice) {
     return (
@@ -633,11 +744,16 @@ export default function App() {
         editing={editing} toggleEditing={toggleEditing}
         openPrintPreview={openPrintPreview} closeSelectedFile={closeSelectedFile}
         fileInputRef={fileInputRef} handleUpload={handleUpload} viewerRef={viewerRef}
+        directoryInputRef={directoryInputRef} folders={folders}
         fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen}
         menuOpen={menuOpen} setMenuOpen={setMenuOpen} formatBytes={formatBytes}
+        removeFile={removeFile}
         FILE_CATEGORIES={FILE_CATEGORIES} openCategories={openCategories}
         setOpenCategories={setOpenCategories} resourceMemory={resourceMemory}
-        formatMenuOpen={formatMenuOpen} setFormatMenuOpen={setFormatMenuOpen} fileCategory={fileCategory} setFileCategory={setFileCategory}
+        pinHash={pinHash} createPin={createPin} unlock={unlock} removePin={removePin} pinInput={pinInput}
+        setPinInput={setPinInput} pinSetup={pinSetup} setPinSetup={setPinSetup}
+        securityMessage={securityMessage} lockApp={() => setLocked(true)}
+        fileCategory={fileCategory} setFileCategory={setFileCategory}
         createModalOpen={createModalOpen} setCreateModalOpen={setCreateModalOpen}
         createDocument={createDocument} newDocTitle={newDocTitle} setNewDocTitle={setNewDocTitle} newDocText={newDocText}
         setNewDocText={setNewDocText} newDocFormat={newDocFormat} setNewDocFormat={setNewDocFormat}
@@ -654,6 +770,7 @@ export default function App() {
       editing={editing} toggleEditing={toggleEditing}
       openPrintPreview={openPrintPreview} closeSelectedFile={closeSelectedFile}
       fileInputRef={fileInputRef} handleUpload={handleUpload} viewerRef={viewerRef}
+      directoryInputRef={directoryInputRef} folders={folders}
       findOpen={findOpen} setFindOpen={setFindOpen} findMode={findMode} openFindPanel={openFindPanel}
       findQuery={findQuery} setFindQuery={setFindQuery} findCount={findCount} findIndex={findIndex}
       replaceQuery={replaceQuery} setReplaceQuery={setReplaceQuery} replaceAllMatches={replaceAllMatches}
@@ -667,9 +784,11 @@ export default function App() {
       newDocOutputFormat={newDocOutputFormat} setNewDocOutputFormat={setNewDocOutputFormat}
       pinHash={pinHash} createPin={createPin} unlock={unlock} removePin={removePin} pinInput={pinInput}
       setPinInput={setPinInput} pinSetup={pinSetup} setPinSetup={setPinSetup} resourceMemory={resourceMemory}
+      securityMessage={securityMessage} setSecurityMessage={setSecurityMessage} locked={locked} lockApp={() => setLocked(true)}
       formatBytes={formatBytes} FILE_CATEGORIES={FILE_CATEGORIES} PAPER_SIZES={PAPER_SIZES}
+      fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen}
       openCategories={openCategories} setOpenCategories={setOpenCategories} renamingId={renamingId}
-      formatMenuOpen={formatMenuOpen} setFormatMenuOpen={setFormatMenuOpen} fileCategory={fileCategory} setFileCategory={setFileCategory}
+      fileCategory={fileCategory} setFileCategory={setFileCategory}
       renameValue={renameValue} setRenameValue={setRenameValue} saveRename={saveRename} removeFile={removeFile}
       openFileMenuId={openFileMenuId} setOpenFileMenuId={setOpenFileMenuId} fileMenuRef={fileMenuRef}
     />
