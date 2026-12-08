@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DesktopStudio } from './components/DesktopStudio'
 import { MobileStudio } from './components/MobileStudio'
 import { PinLockScreen } from './components/LocalSecurity'
+import { scanDocument } from './word-checker'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import './App.css'
 import './home.css'
@@ -336,6 +337,7 @@ export default function App() {
   const [newDocFormat, setNewDocFormat] = useState('A4')
   const [newDocOutputFormat, setNewDocOutputFormat] = useState('docx')
   const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [proofreadingOpen, setProofreadingOpen] = useState(false)
   const [fileCategory, setFileCategory] = useState('all')
   const [findOpen, setFindOpen] = useState(false)
   const [findMode, setFindMode] = useState('find')
@@ -553,96 +555,105 @@ export default function App() {
   }
 
   const openPrintPreview = () => setPreviewOpen(true)
+  const scanSelectedDocument = (dictionary) => scanDocument(selectedFile, dictionary, viewerRef.current)
+  const navigateToProofreadingResult = (error) => {
+    setProofreadingOpen(false)
+    window.setTimeout(() => {
+      const target = [...(viewerRef.current?.querySelectorAll('.spell-error-mark') || [])]
+        .find((mark) => mark.dataset.page === String(error.page) && mark.dataset.word === error.word.toLocaleLowerCase())
+      target?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+    }, 80)
+  }
   const closeSelectedFile = () => setSelectedId(null)
   const openCreateModal = () => setCreateModalOpen(true)
   const createDocument = async (event) => {
     event.preventDefault()
     setBusy(true)
     try {
-    const pageSize = PAPER_SIZES[newDocFormat] || PAPER_SIZES.A4
-    const title = (newDocTitle.trim() || 'Անվերնագիր').replace(/[\\/:*?"<>|]/g, '-')
-    const outputFormats = {
-      docx: { extension: 'docx', kind: 'Word', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
-      pdf: { extension: 'pdf', kind: 'PDF', type: 'application/pdf' },
-      jpg: { extension: 'jpg', kind: 'JPG', type: 'image/jpeg' },
-      png: { extension: 'png', kind: 'PNG', type: 'image/png' },
-      txt: { extension: 'txt', kind: 'Փաստաթուղթ', type: 'text/plain' },
-    }
-    const output = outputFormats[newDocOutputFormat] || outputFormats.docx
-    let blob
-
-    if (newDocOutputFormat === 'docx') {
-      const { Document, Packer, Paragraph } = await import('docx')
-      const document = new Document({
-        sections: [{
-          properties: { page: { size: { width: Math.round((pageSize.width / 25.4) * 1440), height: Math.round((pageSize.height / 25.4) * 1440), orientation: 'portrait' } } },
-          children: (newDocText || '').split(/\r?\n/).map((line) => new Paragraph({ text: line })),
-        }],
-      })
-      blob = await Packer.toBlob(document)
-    } else if (newDocOutputFormat === 'txt') {
-      blob = new Blob([newDocText || ''], { type: output.type })
-    } else {
-      const canvas = document.createElement('canvas')
-      canvas.width = Math.round((pageSize.width / 25.4) * 96)
-      canvas.height = Math.round((pageSize.height / 25.4) * 96)
-      const context = canvas.getContext('2d')
-      context.fillStyle = '#ffffff'
-      context.fillRect(0, 0, canvas.width, canvas.height)
-      context.fillStyle = '#17212b'
-      context.textBaseline = 'top'
-      const margin = Math.round(canvas.width * 0.095)
-      const titleFontSize = Math.max(20, Math.round(canvas.width * 0.025))
-      const bodyFontSize = Math.max(16, Math.round(canvas.width * 0.017))
-      context.font = `600 ${titleFontSize}px Arial, "Noto Sans Armenian", sans-serif`
-      context.fillText(title, margin, margin)
-      context.font = `${bodyFontSize}px Arial, "Noto Sans Armenian", sans-serif`
-      const lineHeight = Math.round(bodyFontSize * 1.55)
-      const maxWidth = canvas.width - margin * 2
-      let y = margin + titleFontSize + lineHeight
-      for (const paragraph of (newDocText || '').split(/\r?\n/)) {
-        let line = ''
-        for (const word of paragraph.split(/\s+/)) {
-          const nextLine = line ? `${line} ${word}` : word
-          if (context.measureText(nextLine).width > maxWidth && line) {
-            if (y + lineHeight > canvas.height - margin) break
-            context.fillText(line, margin, y)
-            y += lineHeight
-            line = word
-          } else line = nextLine
-        }
-        if (y + lineHeight > canvas.height - margin) break
-        context.fillText(line, margin, y)
-        y += lineHeight
-        if (y + lineHeight > canvas.height - margin) break
+      const pageSize = PAPER_SIZES[newDocFormat] || PAPER_SIZES.A4
+      const title = (newDocTitle.trim() || 'Անվերնագիր').replace(/[\\/:*?"<>|]/g, '-')
+      const outputFormats = {
+        docx: { extension: 'docx', kind: 'Word', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+        pdf: { extension: 'pdf', kind: 'PDF', type: 'application/pdf' },
+        jpg: { extension: 'jpg', kind: 'JPG', type: 'image/jpeg' },
+        png: { extension: 'png', kind: 'PNG', type: 'image/png' },
+        txt: { extension: 'txt', kind: 'Փաստաթուղթ', type: 'text/plain' },
       }
+      const output = outputFormats[newDocOutputFormat] || outputFormats.docx
+      let blob
 
-      if (newDocOutputFormat === 'pdf') {
-        const { PDFDocument } = await import('pdf-lib')
-        const pdf = await PDFDocument.create()
-        const pngBytes = await (await fetch(canvas.toDataURL('image/png'))).arrayBuffer()
-        const image = await pdf.embedPng(pngBytes)
-        const page = pdf.addPage([pageSize.width / 25.4 * 72, pageSize.height / 25.4 * 72])
-        page.drawImage(image, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() })
-        blob = new Blob([await pdf.save()], { type: output.type })
+      if (newDocOutputFormat === 'docx') {
+        const { Document, Packer, Paragraph } = await import('docx')
+        const document = new Document({
+          sections: [{
+            properties: { page: { size: { width: Math.round((pageSize.width / 25.4) * 1440), height: Math.round((pageSize.height / 25.4) * 1440), orientation: 'portrait' } } },
+            children: (newDocText || '').split(/\r?\n/).map((line) => new Paragraph({ text: line })),
+          }],
+        })
+        blob = await Packer.toBlob(document)
+      } else if (newDocOutputFormat === 'txt') {
+        blob = new Blob([newDocText || ''], { type: output.type })
       } else {
-        blob = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Պատկերը չհաջողվեց ստեղծել։')), output.type, 0.92))
-      }
-    }
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round((pageSize.width / 25.4) * 96)
+        canvas.height = Math.round((pageSize.height / 25.4) * 96)
+        const context = canvas.getContext('2d')
+        context.fillStyle = '#ffffff'
+        context.fillRect(0, 0, canvas.width, canvas.height)
+        context.fillStyle = '#17212b'
+        context.textBaseline = 'top'
+        const margin = Math.round(canvas.width * 0.095)
+        const titleFontSize = Math.max(20, Math.round(canvas.width * 0.025))
+        const bodyFontSize = Math.max(16, Math.round(canvas.width * 0.017))
+        context.font = `600 ${titleFontSize}px Arial, "Noto Sans Armenian", sans-serif`
+        context.fillText(title, margin, margin)
+        context.font = `${bodyFontSize}px Arial, "Noto Sans Armenian", sans-serif`
+        const lineHeight = Math.round(bodyFontSize * 1.55)
+        const maxWidth = canvas.width - margin * 2
+        let y = margin + titleFontSize + lineHeight
+        for (const paragraph of (newDocText || '').split(/\r?\n/)) {
+          let line = ''
+          for (const word of paragraph.split(/\s+/)) {
+            const nextLine = line ? `${line} ${word}` : word
+            if (context.measureText(nextLine).width > maxWidth && line) {
+              if (y + lineHeight > canvas.height - margin) break
+              context.fillText(line, margin, y)
+              y += lineHeight
+              line = word
+            } else line = nextLine
+          }
+          if (y + lineHeight > canvas.height - margin) break
+          context.fillText(line, margin, y)
+          y += lineHeight
+          if (y + lineHeight > canvas.height - margin) break
+        }
 
-    const record = {
-      id: crypto.randomUUID(), name: `${title}.${output.extension}`, kind: output.kind, size: blob.size,
-      type: output.type, addedAt: Date.now(), blob, paperSize: newDocFormat, orientation: 'portrait', folderPath: '',
-    }
-    saveFileRecord(record)
-    await refreshFiles()
-    setFileCategory('all')
-    setSelectedId(record.id)
-    setActiveView('documents')
-    setCreateModalOpen(false)
-    setNewDocTitle('')
-    setNewDocText('')
-    setNewDocOutputFormat('docx')
+        if (newDocOutputFormat === 'pdf') {
+          const { PDFDocument } = await import('pdf-lib')
+          const pdf = await PDFDocument.create()
+          const pngBytes = await (await fetch(canvas.toDataURL('image/png'))).arrayBuffer()
+          const image = await pdf.embedPng(pngBytes)
+          const page = pdf.addPage([pageSize.width / 25.4 * 72, pageSize.height / 25.4 * 72])
+          page.drawImage(image, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() })
+          blob = new Blob([await pdf.save()], { type: output.type })
+        } else {
+          blob = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Պատկերը չհաջողվեց ստեղծել։')), output.type, 0.92))
+        }
+      }
+
+      const record = {
+        id: crypto.randomUUID(), name: `${title}.${output.extension}`, kind: output.kind, size: blob.size,
+        type: output.type, addedAt: Date.now(), blob, paperSize: newDocFormat, orientation: 'portrait', folderPath: '',
+      }
+      saveFileRecord(record)
+      await refreshFiles()
+      setFileCategory('all')
+      setSelectedId(record.id)
+      setActiveView('documents')
+      setCreateModalOpen(false)
+      setNewDocTitle('')
+      setNewDocText('')
+      setNewDocOutputFormat('docx')
     } catch (error) {
       console.error(error)
       setMessage('Փաստաթուղթը չհաջողվեց ստեղծել։')
@@ -755,6 +766,9 @@ export default function App() {
         securityMessage={securityMessage} lockApp={() => setLocked(true)}
         fileCategory={fileCategory} setFileCategory={setFileCategory}
         createModalOpen={createModalOpen} setCreateModalOpen={setCreateModalOpen}
+        proofreadingOpen={proofreadingOpen} setProofreadingOpen={setProofreadingOpen}
+        selectedFile={selectedFile} scanSelectedDocument={scanSelectedDocument}
+        navigateToProofreadingResult={navigateToProofreadingResult}
         createDocument={createDocument} newDocTitle={newDocTitle} setNewDocTitle={setNewDocTitle} newDocText={newDocText}
         setNewDocText={setNewDocText} newDocFormat={newDocFormat} setNewDocFormat={setNewDocFormat}
         newDocOutputFormat={newDocOutputFormat} setNewDocOutputFormat={setNewDocOutputFormat} PAPER_SIZES={PAPER_SIZES}
@@ -779,6 +793,9 @@ export default function App() {
       changePreviewPage={changePreviewPage} copies={copies} setCopies={setCopies} pageRange={pageRange}
       setPageRange={setPageRange} printDocument={printDocument} previewRef={previewRef}
       createModalOpen={createModalOpen} setCreateModalOpen={setCreateModalOpen} openCreateModal={openCreateModal}
+      proofreadingOpen={proofreadingOpen} setProofreadingOpen={setProofreadingOpen}
+      selectedFile={selectedFile} scanSelectedDocument={scanSelectedDocument}
+      navigateToProofreadingResult={navigateToProofreadingResult}
       createDocument={createDocument} newDocTitle={newDocTitle} setNewDocTitle={setNewDocTitle} newDocText={newDocText}
       setNewDocText={setNewDocText} newDocFormat={newDocFormat} setNewDocFormat={setNewDocFormat}
       newDocOutputFormat={newDocOutputFormat} setNewDocOutputFormat={setNewDocOutputFormat}

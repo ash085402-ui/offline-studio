@@ -1,11 +1,12 @@
 import React from 'react'
 import {
-  Activity, ChevronDown, Database, EllipsisVertical, FileText, Pencil, Printer, Search,
+  Activity, ChevronDown, Database, EllipsisVertical, FileText, Pencil, Printer, ScanSearch, Search,
   ShieldCheck, Sparkles, Upload, X
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
 import { FileLibraryModal } from './FileLibraryModal'
 import { LocalSecuritySettings } from './LocalSecurity'
+import { ProofreadingModal } from './ProofreadingModal'
 
 export function DesktopStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
@@ -22,6 +23,7 @@ export function DesktopStudio({
   formatBytes, FILE_CATEGORIES, PAPER_SIZES, openCategories, setOpenCategories,
   fileDrawerOpen, setFileDrawerOpen, fileCategory, setFileCategory,
   renamingId, renameValue, setRenameValue, saveRename, removeFile, openFileMenuId,
+  proofreadingOpen, setProofreadingOpen, selectedFile, scanSelectedDocument, navigateToProofreadingResult,
   setOpenFileMenuId, fileMenuRef
 }) {
   return (
@@ -64,6 +66,7 @@ export function DesktopStudio({
             {activeView === 'documents' && selectedId && (
               <>
                 <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><Pencil size={15} /><span>Խմբագրել</span></>}</button>
+                <button className="button button-quiet" onClick={() => setProofreadingOpen(true)} title="Ստուգել բառերը" aria-label="Ստուգել բառերը"><ScanSearch size={16} /><span>Ստուգել</span></button>
                 <button className="button button-primary compact-button" onClick={openPrintPreview}><Printer size={15} /><span>Տպել / PDF</span></button>
                 <button className="button button-quiet" onClick={closeSelectedFile} title="Փակել"><X size={15} /></button>
               </>
@@ -151,6 +154,8 @@ export function DesktopStudio({
       <CreateDocumentModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} onCreate={createDocument}
         title={newDocTitle} setTitle={setNewDocTitle} text={newDocText} setText={setNewDocText}
         paperFormat={newDocFormat} setPaperFormat={setNewDocFormat} outputFormat={newDocOutputFormat} setOutputFormat={setNewDocOutputFormat} paperSizes={PAPER_SIZES} creating={busy} />
+      <ProofreadingModal open={proofreadingOpen} onClose={() => setProofreadingOpen(false)} file={selectedFile}
+        onScan={scanSelectedDocument} onNavigate={navigateToProofreadingResult} />
     </div>
   )
 }

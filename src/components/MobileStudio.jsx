@@ -1,10 +1,11 @@
 import React from 'react'
 import {
-  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, ShieldCheck, Sparkles, Upload, X
+  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, ScanSearch, ShieldCheck, Sparkles, Upload, X
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
 import { FileLibraryModal } from './FileLibraryModal'
 import { LocalSecuritySettings } from './LocalSecurity'
+import { ProofreadingModal } from './ProofreadingModal'
 
 export function MobileStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
@@ -15,7 +16,8 @@ export function MobileStudio({
   pinHash, createPin, removePin, pinInput, setPinInput, pinSetup, setPinSetup, securityMessage, lockApp,
   createDocument, newDocTitle, setNewDocTitle, newDocText, setNewDocText,
   newDocFormat, setNewDocFormat, newDocOutputFormat, setNewDocOutputFormat, PAPER_SIZES,
-  fileCategory, setFileCategory
+  fileCategory, setFileCategory, proofreadingOpen, setProofreadingOpen, selectedFile,
+  scanSelectedDocument, navigateToProofreadingResult
 }) {
   return (
     <div className="mobile-studio-wrapper" style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100vh', overflow: 'hidden' }}>
@@ -35,6 +37,7 @@ export function MobileStudio({
           {activeView === 'documents' && selectedId && (
             <>
               <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><FileText size={14} /><span>Խմբագրել</span></>}</button>
+              <button className="button button-quiet icon-only" onClick={() => setProofreadingOpen(true)} title="Ստուգել բառերը" aria-label="Ստուգել բառերը"><ScanSearch size={16} /></button>
               <button className="button button-primary compact-button" onClick={openPrintPreview}><Printer size={14} /></button>
             </>
           )}
@@ -110,6 +113,8 @@ export function MobileStudio({
       <CreateDocumentModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} onCreate={createDocument}
         title={newDocTitle} setTitle={setNewDocTitle} text={newDocText} setText={setNewDocText}
         paperFormat={newDocFormat} setPaperFormat={setNewDocFormat} outputFormat={newDocOutputFormat} setOutputFormat={setNewDocOutputFormat} paperSizes={PAPER_SIZES} creating={busy} />
+      <ProofreadingModal open={proofreadingOpen} onClose={() => setProofreadingOpen(false)} file={selectedFile}
+        onScan={scanSelectedDocument} onNavigate={navigateToProofreadingResult} />
     </div>
   )
 }
