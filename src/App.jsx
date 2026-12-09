@@ -133,8 +133,21 @@ function blobFromRecord(record) {
   return null
 }
 
-async function createSafeFileUrl(blob) {
-  try { return URL.createObjectURL(blob) } catch { return null }
+function createFileId() {
+  const cryptoApi = globalThis.crypto
+  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID()
+
+  const bytes = new Uint8Array(16)
+  if (typeof cryptoApi?.getRandomValues === 'function') cryptoApi.getRandomValues(bytes)
+  else bytes.forEach((_, index) => { bytes[index] = Math.floor(Math.random() * 256) })
+  bytes[6] = (bytes[6] & 0x0f) | 0x40
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+function createSafeFileUrl(blob) {
+  return URL.createObjectURL(blob)
 }
 
 function revokeFileUrl(url) {
@@ -303,60 +316,33 @@ function paginateDocxPages(container) {
 }
 
 const SPELLING_DICTIONARY = {
-  hy: new Set('և որ է չի կարող անել ունի մեր այս ձեր պետք թվական թվականից փաստաթուղթ աշխատանք աշխատանքի աշխատել հաշիվ համար անուն քաղաք տուն դպրոց համալսարան լաբորատոր լաբորատորիայի լաբորատորիայով ուսուցիչ աշակերտ աշակերտի աշակերտներին համակարգիչ ծրագիր ստեղծում ստեղծել ստեղծված գիտություն լեզու սխալ ճիշտ տեքստ էջ տող լուսանկար պատկեր պատուհան համացանց հիշողություն հիշողության անվտանգության անվտանգություն գաղտնաբառ պահպանել բացել պահպանված պայթանավտանգություն պայթանավտանգության պայթունավտանգություն պայթունավտանգության չափազանց մեծ փոքր լավ վատ արագ դանդաղ բոլոր ամբողջ մեկ ուրիշ նման այստեղ հիմա այսօր երեկը վաղը'.split(' ')),
+  hy: new Set('և որ է չի կարող անել ունի մեր այս ձեր պետք թվական թվականից փաստաթուղթ աշխատանք աշխատանքի աշխատել հաշիվ համար անուն քաղաք տուն դպրոց համալսարան լաբորատոր լաբորատորիայի լաբորատորիայով ուսուցիչ աշակերտ աշակերտի աշակերտներին համակարգ համակարգեր համակարգի համակարգը համակարգերի համակարգիչ ծրագիր ստեղծում ստեղծել ստեղծված գիտություն լեզու սխալ ճիշտ տեքստ էջ տող լուսանկար պատկեր պատուհան համացանց հիշողություն հիշողության անվտանգության անվտանգություն գաղտնաբառ պահպանել բացել պահպանված պայթյունավտանգ պայթյունավտանգություն պայթյունավտանգության պայթյունավտանգությունը պայթունավտանգություն պայթունավտանգության պայթունավտանգությունը չափազանց մեծ փոքր լավ վատ արագ դանդաղ բոլոր ամբողջ մեկ ուրիշ նման այստեղ հիմա այսօր երեկը վաղը'.split(' ')),
   ru: new Set('и или но не что как где когда он она они мы вы этот эта для на из по работа документ слово текст система компьютер программа язык пароль защита память сохранить открыть создать файл страница строка учебник школа университет лаборатория учитель ученик'.split(' ')),
   en: new Set('and or but not what how when he she they we you this that for from with into about work document word text system computer program language password security memory save open create file page line school university laboratory teacher student correct incorrect spelling'.split(' ')),
 }
 
 const COMMON_TYPOS = {
-  hy: { լաբորատուր: 'լաբորատոր', համակարիգ: 'համակարգիչ', ծրագրեը: 'ծրագիրը', ուսեսցի: 'ուսուցչի', դասաղ: 'դասաղ', պայթանավտանգության: 'պայթունավտանգության', պայթանավտանգություն: 'պայթանավտանգություն', պայթնավտանգության: 'պայթունավտանգության', պայթունավտանության: 'պայթունավտանգության' },
+  hy: { լաբորատուր: 'լաբորատոր', համակարիգ: 'համակարգիչ', ծրագրեը: 'ծրագիրը', ուսեսցի: 'ուսուցչի', պայթանավտանգ: 'պայթյունավտանգ', պայթանավտանգություն: 'պայթյունավտանգություն', պայթանավտանգության: 'պայթյունավտանգության', պայթնավտանգության: 'պայթյունավտանգության', պայթունավտանության: 'պայթյունավտանգության' },
   ru: { лоборатория: 'лаборатория', компьютерр: 'компьютер', программма: 'программа', документт: 'документ', учитиль: 'учитель', станица: 'страница' },
   en: { labaratory: 'laboratory', labortory: 'laboratory', teh: 'the', adnd: 'and', recieve: 'receive', documnet: 'document', programm: 'program', studnet: 'student', tehre: 'there' },
 }
 
-const SPELLING_SUFFIXES = {
-  hy: ['ներից', 'ներով', 'ներում', 'ների', 'ները', 'երով', 'երին', 'երից', 'երով', 'ությամբ', 'ություն', 'ական', 'ության', 'ներին', 'ները', 'եր', 'ներ', 'ից', 'ով', 'ում', 'ին', 'ը', 'ն', 'ի', 'ա', 'ե'],
-  ru: ['иями', 'ями', 'ами', 'ого', 'ему', 'ыми', 'ими', 'ий', 'ый', 'ая', 'ое', 'ые', 'ов', 'ев', 'ам', 'ям', 'ах', 'ях', 'ей', 'ой', 'ом', 'ем', 'а', 'я', 'ы', 'и', 'у', 'ю', 'е'],
-  en: ['ing', 'ied', 'ed', 'es', 's', 'ly', 'er', 'est'],
-}
+const ARMENIAN_INFLECTIONS = ['ություններից', 'ությունների', 'ությունները', 'ություններ', 'ությունը', 'ության', 'ություն', 'ներին', 'ները', 'ների', 'երից', 'երով', 'ում', 'ից', 'ով', 'ը', 'ի']
 
-function levenshteinDistance(a, b) {
-  const rows = Array.from({ length: b.length + 1 }, (_, index) => index)
-  for (let i = 1; i <= a.length; i += 1) {
-    let previous = rows[0]
-    rows[0] = i
-    for (let j = 1; j <= b.length; j += 1) {
-      const temp = rows[j]
-      rows[j] = Math.min(rows[j] + 1, rows[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1))
-      previous = temp
-    }
-  }
-  return rows[b.length]
+function normalizeSpellingForm(word, languageCode) {
+  const normalized = word.toLocaleLowerCase(languageCode === 'hy' ? 'hy' : undefined)
+  if (languageCode !== 'hy') return normalized
+  const ending = ARMENIAN_INFLECTIONS.find((suffix) => normalized.endsWith(suffix) && normalized.length > suffix.length)
+  return ending ? normalized.slice(0, -ending.length) : normalized
 }
 
 function findSpellingSuggestion(word, languageCode) {
   const normalized = word.toLocaleLowerCase(languageCode === 'hy' ? 'hy' : undefined)
-  const typoMap = COMMON_TYPOS[languageCode] || {}
-  if (typoMap[normalized]) return typoMap[normalized]
-  const dictionary = SPELLING_DICTIONARY[languageCode]
-  if (!dictionary || !normalized) return null
-  if (dictionary.has(normalized)) return null
-  if ((SPELLING_SUFFIXES[languageCode] || []).some((suffix) => (
-    normalized.length > suffix.length + 2 && dictionary.has(normalized.slice(0, -suffix.length))
-  ))) return null
-  const maxDistance = normalized.length >= 8 ? 2 : normalized.length >= 4 ? 1 : 0
-  if (!maxDistance) return null
-  let bestMatch = null
-  let bestDistance = maxDistance + 1
-  for (const candidate of dictionary) {
-    if (Math.abs(candidate.length - normalized.length) > maxDistance) continue
-    const distance = levenshteinDistance(normalized, candidate)
-    if (distance < bestDistance) {
-      bestMatch = candidate
-      bestDistance = distance
-    }
-  }
-  return bestDistance <= maxDistance ? bestMatch : null
+  if (SPELLING_DICTIONARY[languageCode]?.has(normalized)) return null
+  const suggestion = (COMMON_TYPOS[languageCode] || {})[normalized]
+  if (!suggestion) return null
+  if (normalizeSpellingForm(normalized, languageCode) === normalizeSpellingForm(suggestion, languageCode)) return null
+  return suggestion
 }
 
 const UI_TEXT = {
@@ -447,25 +433,39 @@ export default function App() {
       const page = sourcePage.cloneNode(true)
       page.setAttribute('contenteditable', 'false')
       page.querySelectorAll('[contenteditable]').forEach((element) => element.setAttribute('contenteditable', 'false'))
+      page.style.setProperty('position', 'absolute', 'important')
+      page.style.setProperty('top', '0', 'important')
+      page.style.setProperty('left', '0', 'important')
+      page.style.setProperty('margin', '0', 'important')
+      page.style.removeProperty('transform')
       sheet.append(page)
       stage.append(sheet)
       return sheet
     })
     const scaleSheets = () => {
       const gap = previewLayout === 'spread' ? 18 : 0
-      const availableWidth = Math.max(0, (stage.clientWidth - gap * (sheets.length - 1)) / Math.max(sheets.length, 1))
-      const availableHeight = stage.clientHeight
+      const style = getComputedStyle(stage)
+      const horizontalPadding = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
+      const verticalPadding = Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom)
+      const availableWidth = Math.max(0, (stage.clientWidth - horizontalPadding - gap * (sheets.length - 1)) / Math.max(sheets.length, 1))
+      const availableHeight = Math.max(0, stage.clientHeight - verticalPadding)
       sheets.forEach((sheet) => {
         const page = sheet.firstElementChild
         if (!page) return
-        const width = page.getBoundingClientRect().width
-        const height = page.getBoundingClientRect().height
+        const width = page.offsetWidth
+        const height = page.offsetHeight
         if (!width || !height) return
         const scale = Math.min(previewZoom / 100, availableWidth / width, availableHeight / height)
-        sheet.style.transform = `scale(${scale})`
+        sheet.style.width = `${width * scale}px`
+        sheet.style.height = `${height * scale}px`
+        page.style.setProperty('transform-origin', 'top left', 'important')
+        page.style.setProperty('transform', `scale(${scale})`, 'important')
       })
     }
     scaleSheets()
+    const observer = new ResizeObserver(scaleSheets)
+    observer.observe(stage)
+    return () => observer.disconnect()
   }, [pagePreviewOpen, selectedId, busy, previewIndex, previewLayout, previewZoom, pageCount])
 
   useEffect(() => {
@@ -488,20 +488,19 @@ export default function App() {
     try { setFolders(await listFolders()) } catch (error) { console.warn(error) }
   }, [])
 
-  const saveFileRecord = (record) => {
-    memoryFilesRef.current.set(record.id, record)
+  const saveFileRecord = async (record) => {
     const persistedRecord = { ...record }
     delete persistedRecord.fileUrl
-    try { void putFile(persistedRecord).catch(() => { }) } catch { }
+    await putFile(persistedRecord)
+    memoryFilesRef.current.set(record.id, record)
   }
 
   const getFileUrl = async (record) => {
     const currentUrl = objectUrlsRef.current.get(record.id)
     if (currentUrl) return currentUrl
     const blob = blobFromRecord(record)
-    if (!blob) return null
-    const fileUrl = await createSafeFileUrl(blob)
-    if (!fileUrl) return null
+    if (!blob) throw new Error(`Stored file has no readable data: ${record.name}`)
+    const fileUrl = createSafeFileUrl(blob)
     objectUrlsRef.current.set(record.id, fileUrl)
     return fileUrl
   }
@@ -527,29 +526,39 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    setSpellResults([])
+    setSpellReportOpen(false)
     if (!selectedId) {
       setSelectedFile(null)
       setTextContent('')
       setPageCount(1)
+      setBusy(false)
       viewerRef.current?.replaceChildren()
       return
     }
     let cancelled = false
     let pageResizeObserver = null
+    setBusy(true)
+    setEditing(false)
+    setPageCount(1)
+    viewerRef.current?.replaceChildren()
     const load = async () => {
       try {
         let record = memoryFilesRef.current.get(selectedId) || await getFile(selectedId)
-        if (!record || cancelled) return
+        if (cancelled) return
+        if (!record) throw new Error(`Stored file not found: ${selectedId}`)
         const fileUrl = await getFileUrl(record)
-        if (!fileUrl) return
+        if (cancelled) return
         const effectiveKind = record.type?.startsWith('image/') ? (record.type === 'image/png' ? 'PNG' : 'JPG') : record.kind
-        setBusy(true)
-        setEditing(false)
-        setPageCount(1)
         setSelectedFile({ ...record, fileUrl, kind: effectiveKind })
         const kind = effectiveKind
 
-        if (kind === 'Word' && record.name.toLowerCase().endsWith('.docx')) {
+        if (record.editedHtml && viewerRef.current) {
+          viewerRef.current.replaceChildren()
+          viewerRef.current.innerHTML = record.editedHtml
+          const savedPages = viewerRef.current.querySelectorAll('.docx-wrapper > section.docx, .paper-page')
+          setPageCount(savedPages.length || 1)
+        } else if (kind === 'Word' && record.name.toLowerCase().endsWith('.docx')) {
           const response = await fetch(fileUrl)
           if (!response.ok) throw new Error('Unable to access DOCX')
           const buffer = await response.arrayBuffer()
@@ -619,8 +628,10 @@ export default function App() {
           setPageCount(1)
         }
       } catch (e) {
-        console.error(e)
-        setMessage('Ֆայլը չհաջողվեց բացել։')
+        if (!cancelled) {
+          console.error(e)
+          setMessage('Ֆայլը չհաջողվեց բացել։')
+        }
       } finally {
         if (!cancelled) setBusy(false)
       }
@@ -677,15 +688,18 @@ export default function App() {
             await putFolder({ path: segments.slice(0, index).join('/'), addedAt: Date.now() })
           }
         }
-        const fileUrl = await createSafeFileUrl(file)
-        const record = { id: crypto.randomUUID(), name: file.name, kind: classifyFile(file), size: file.size, type: file.type, addedAt: Date.now(), blob: file, fileUrl, folderPath }
-        saveFileRecord(record)
+        const fileUrl = createSafeFileUrl(file)
+        const record = { id: createFileId(), name: file.name, kind: classifyFile(file), size: file.size, type: file.type, addedAt: Date.now(), blob: file, fileUrl, folderPath }
+        await saveFileRecord(record)
         setSelectedId(record.id)
       }
       await refreshFiles()
       await refreshFolders()
       setFileCategory('all')
       setActiveView('documents')
+    } catch (error) {
+      console.error(error)
+      setMessage('Ֆայլը չհաջողվեց պահպանել կամ բացել։')
     } finally {
       setBusy(false)
       input.value = ''
@@ -778,10 +792,10 @@ export default function App() {
     }
 
     const record = {
-      id: crypto.randomUUID(), name: `${title}.${output.extension}`, kind: output.kind, size: blob.size,
+      id: createFileId(), name: `${title}.${output.extension}`, kind: output.kind, size: blob.size,
       type: output.type, addedAt: Date.now(), blob, paperSize: newDocFormat, orientation: 'portrait', folderPath: '',
     }
-    saveFileRecord(record)
+    await saveFileRecord(record)
     await refreshFiles()
     setFileCategory('all')
     setSelectedId(record.id)
@@ -844,10 +858,11 @@ export default function App() {
       return false
     }
   }
-  const runSpellCheck = async () => {
-    if (!selectedId) return
+  const runSpellCheck = async ({ trigger = 'button' } = {}) => {
+    const isSaveCheck = trigger === 'save'
+    if (!selectedId || (!isSaveCheck && (editing || spellReportOpen))) return
     setSpellChecking(true)
-    setSpellReportOpen(true)
+    if (!isSaveCheck) setSpellReportOpen(true)
     const results = []
     const seen = new Set()
 
@@ -935,6 +950,10 @@ export default function App() {
               mark.className = 'spell-error'
               mark.title = suggestion
               mark.dataset.original = match[0]
+              mark.dataset.page = String(pageIndex + 1)
+              const blockIndex = blockElements.findIndex((block) => block.contains(textNode))
+              if (blockIndex >= 0) mark.dataset.line = String(blockIndex + 1)
+              mark.dataset.word = match[0]
               mark.textContent = match[0]
               fragment.append(mark)
               cursor = match.index + match[0].length
@@ -954,6 +973,65 @@ export default function App() {
       setSpellResults(results)
       setSpellChecking(false)
     }
+  }
+
+  const saveDocument = async () => {
+    if (!selectedId || !viewerRef.current) return
+    const canEdit = selectedFile?.kind === 'Excel'
+      || selectedFile?.kind === 'Փաստաթուղթ'
+      || (selectedFile?.kind === 'Word' && selectedFile.name.toLowerCase().endsWith('.docx'))
+    if (!canEdit) return
+    setBusy(true)
+    setEditing(false)
+    const viewer = viewerRef.current
+    try {
+      viewer.querySelectorAll('[contenteditable]').forEach((element) => element.setAttribute('contenteditable', 'false'))
+      viewer.querySelectorAll('mark.spell-error').forEach((mark) => mark.replaceWith(...mark.childNodes))
+      viewer.normalize()
+      const currentRecord = memoryFilesRef.current.get(selectedId) || await getFile(selectedId)
+      if (!currentRecord) throw new Error(`File not found: ${selectedId}`)
+      const updatedRecord = { ...currentRecord, editedHtml: viewer.innerHTML }
+      delete updatedRecord.fileUrl
+      await putFile(updatedRecord)
+      memoryFilesRef.current.set(selectedId, updatedRecord)
+      setFiles((currentFiles) => currentFiles.map((file) => (
+        file.id === selectedId ? { ...file, editedHtml: updatedRecord.editedHtml } : file
+      )))
+      setSelectedFile((currentFile) => (
+        currentFile?.id === selectedId ? { ...currentFile, editedHtml: updatedRecord.editedHtml } : currentFile
+      ))
+      await runSpellCheck({ trigger: 'save' })
+    } catch (error) {
+      viewer.querySelectorAll('.text-page article, .docx-wrapper > section.docx article, .docx-wrapper > section.docx, .spreadsheet-page')
+        .forEach((element) => element.setAttribute('contenteditable', 'true'))
+      setEditing(true)
+      console.error(error)
+      setMessage('Փոփոխությունները չհաջողվեց պահպանել։')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const navigateToSpellResult = (result) => {
+    const viewer = viewerRef.current
+    if (!viewer) return
+    let pages = []
+    if (selectedFile?.kind === 'Word') pages = [...viewer.querySelectorAll('.docx-wrapper > section.docx')]
+    if (!pages.length) pages = [...viewer.querySelectorAll('.pdf-sheet, .text-page, .spreadsheet-page, .paper-page')]
+    if (!pages.length && viewer.firstElementChild) pages = [viewer.firstElementChild]
+    const page = pages[result.page - 1]
+    if (!page) return
+    const matchingMark = [...page.querySelectorAll('mark.spell-error')].find((mark) => (
+      mark.dataset.word === result.word && mark.dataset.line === String(result.line)
+    ))
+    if (matchingMark) {
+      matchingMark.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
+    const blockElements = [...page.querySelectorAll('p, li, td, th, h1, h2, h3, h4, h5, h6, div')]
+      .filter((element) => ![...element.children].some((child) => /^(P|LI|TD|TH|H[1-6]|DIV)$/.test(child.tagName)))
+    const targetLine = blockElements[result.line - 1] || page
+    targetLine.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   const replaceAllMatches = () => { }
@@ -1004,6 +1082,9 @@ export default function App() {
   }, [language, theme, defaultPaper, previewLayout, previewZoom, spellRedUnderline, spellUnderlineEditing])
 
   const uiText = UI_TEXT[language] || UI_TEXT.hy
+  const canEditSelectedFile = selectedFile?.kind === 'Excel'
+    || selectedFile?.kind === 'Փաստաթուղթ'
+    || (selectedFile?.kind === 'Word' && selectedFile.name.toLowerCase().endsWith('.docx'))
 
   if (!securityReady) return <main className="pin-lock-screen"><p>Բեռնվում է տեղային անվտանգությունը…</p></main>
   if (locked) return <PinLockScreen pinInput={pinInput} setPinInput={setPinInput} onUnlock={unlock} securityMessage={securityMessage} />
@@ -1015,7 +1096,7 @@ export default function App() {
         activeView={activeView} setActiveView={setActiveView} search={search} setSearch={setSearch}
         menuOpen={menuOpen} setMenuOpen={setMenuOpen}
         busy={busy} message={message} setMessage={setMessage} pageCount={pageCount}
-        editing={editing} toggleEditing={toggleEditing} viewerRef={viewerRef}
+        editing={editing} toggleEditing={toggleEditing} saveDocument={saveDocument} canEdit={canEditSelectedFile} viewerRef={viewerRef}
         openPrintPreview={openPrintPreview} closeSelectedFile={closeSelectedFile}
         fileInputRef={fileInputRef} handleUpload={handleUpload} directoryInputRef={directoryInputRef} folders={folders}
         fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen}
@@ -1030,7 +1111,7 @@ export default function App() {
         pinHash={pinHash} createPin={createPin} removePin={removePin} pinInput={pinInput} setPinInput={setPinInput}
         pinSetup={pinSetup} setPinSetup={setPinSetup} securityMessage={securityMessage} lockApp={() => setLocked(true)}
         language={language} setLanguage={setLanguage} uiText={uiText}
-        runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults}
+        runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults} onSpellResultClick={navigateToSpellResult}
         spellReportOpen={spellReportOpen} setSpellReportOpen={setSpellReportOpen}
         settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
         pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen} previewRef={previewRef}
@@ -1049,7 +1130,7 @@ export default function App() {
       files={files} selectedId={selectedId} setSelectedId={setSelectedId}
       activeView={activeView} setActiveView={setActiveView} search={search} setSearch={setSearch}
       busy={busy} message={message} setMessage={setMessage} pageCount={pageCount}
-      editing={editing} toggleEditing={toggleEditing}
+      editing={editing} toggleEditing={toggleEditing} saveDocument={saveDocument} canEdit={canEditSelectedFile}
       openPrintPreview={openPrintPreview} closeSelectedFile={closeSelectedFile}
       fileInputRef={fileInputRef} handleUpload={handleUpload} viewerRef={viewerRef} directoryInputRef={directoryInputRef} folders={folders}
       fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
@@ -1065,7 +1146,7 @@ export default function App() {
       renameValue={renameValue} setRenameValue={setRenameValue} saveRename={saveRename}
       openFileMenuId={openFileMenuId} setOpenFileMenuId={setOpenFileMenuId} fileMenuRef={fileMenuRef}
       language={language} setLanguage={setLanguage} uiText={uiText}
-      runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults}
+      runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults} onSpellResultClick={navigateToSpellResult}
       spellReportOpen={spellReportOpen} setSpellReportOpen={setSpellReportOpen}
       settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
       pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen} previewRef={previewRef}

@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  Activity, ChevronDown, Database, EllipsisVertical, FileText, Pencil, Printer, Search,
+  Activity, ChevronDown, Database, EllipsisVertical, FileText, Pencil, Printer, Save, Search,
   ShieldCheck, Sparkles, Upload, X, Settings, CheckCheck, Grid2X2
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
@@ -9,8 +9,8 @@ import { LocalSecuritySettings } from './LocalSecurity'
 
 export function DesktopStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
-  busy, message, setMessage, pageCount, editing, toggleEditing,
-  language, setLanguage, uiText, runSpellCheck, spellChecking, spellResults,
+  busy, message, setMessage, pageCount, editing, toggleEditing, saveDocument, canEdit,
+  language, setLanguage, uiText, runSpellCheck, spellChecking, spellResults, onSpellResultClick,
   spellReportOpen, setSpellReportOpen, settingsOpen, setSettingsOpen,
   pagePreviewOpen, setPagePreviewOpen, previewRef, previewIndex, setPreviewIndex, openPagePreview,
   theme, setTheme, defaultPaper, setDefaultPaper, previewLayout, setPreviewLayout,
@@ -71,8 +71,8 @@ export function DesktopStudio({
           <div className="topbar-actions">
             {activeView === 'documents' && selectedId && (
               <>
-                <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><Pencil size={15} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>
-                <button className="button button-quiet" onClick={runSpellCheck} disabled={spellChecking} title={uiText?.check}><CheckCheck size={15} /><span>{spellChecking ? '...' : (uiText?.check || 'Ստուգել')}</span></button>
+                {canEdit && <button className={`button ${editing ? 'button-primary' : 'button-quiet'}`} onClick={editing ? saveDocument : toggleEditing} disabled={editing && busy} title={editing ? 'Պահպանել' : uiText?.edit} aria-label={editing ? 'Պահպանել' : uiText?.edit}>{editing ? <><Save size={15} /><span>Պահպանել</span></> : <><Pencil size={15} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>}
+                <button className="button button-quiet" onClick={runSpellCheck} disabled={spellChecking || editing} title={uiText?.check}><CheckCheck size={15} /><span>{spellChecking ? '...' : (uiText?.check || 'Ստուգել')}</span></button>
                 <button className="button button-quiet" onClick={openPagePreview} title={uiText?.pagePreview} aria-label={uiText?.pagePreview}><Grid2X2 size={15} /></button>
                 <button className="button button-primary compact-button" onClick={openPrintPreview}><Printer size={15} /><span>{uiText?.print}</span></button>
                 <button className="button button-quiet" onClick={closeSelectedFile} title={uiText?.close}><X size={15} /></button>
@@ -182,10 +182,10 @@ export function DesktopStudio({
             {spellResults.length === 0 ? <p className="spell-empty">{spellChecking ? '...' : uiText?.noErrors}</p> : (
               <div className="spell-results">
                 {spellResults.map((result, index) => (
-                  <div className="spell-result" key={`${result.page}-${result.line}-${result.word}-${index}`}>
-                    <div><b>{result.word}</b><span>→ {result.suggestion || '—'}</span></div>
+                  <button type="button" className="spell-result" key={`${result.page}-${result.line}-${result.word}-${index}`} onClick={() => onSpellResultClick(result)}>
+                    <span className="spell-result-main"><b>{result.word}</b><span>→ {result.suggestion || '—'}</span></span>
                     <small>{uiText?.page} {result.page} · {uiText?.line} {result.line}</small>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

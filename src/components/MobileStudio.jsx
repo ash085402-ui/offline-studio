@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, ShieldCheck, Sparkles, Upload, X, Settings, CheckCheck, Grid2X2
+  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, Save, ShieldCheck, Sparkles, Upload, X, Settings, CheckCheck, Grid2X2
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
 import { FileLibraryModal } from './FileLibraryModal'
@@ -8,14 +8,14 @@ import { LocalSecuritySettings } from './LocalSecurity'
 
 export function MobileStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
-  busy, message, setMessage, pageCount, editing, toggleEditing,
+  busy, message, setMessage, pageCount, editing, toggleEditing, saveDocument, canEdit,
   openPrintPreview, closeSelectedFile, fileInputRef, handleUpload, viewerRef, directoryInputRef, folders,
   fileDrawerOpen, setFileDrawerOpen, menuOpen, setMenuOpen, formatBytes, removeFile,
   FILE_CATEGORIES, openCategories, setOpenCategories, resourceMemory, createModalOpen, setCreateModalOpen,
   pinHash, createPin, removePin, pinInput, setPinInput, pinSetup, setPinSetup, securityMessage, lockApp,
   createDocument, newDocTitle, setNewDocTitle, newDocText, setNewDocText,
   newDocFormat, setNewDocFormat, newDocOutputFormat, setNewDocOutputFormat, PAPER_SIZES,
-  fileCategory, setFileCategory, language, setLanguage, uiText, runSpellCheck, spellChecking, spellResults,
+  fileCategory, setFileCategory, language, setLanguage, uiText, runSpellCheck, spellChecking, spellResults, onSpellResultClick,
   spellReportOpen, setSpellReportOpen, settingsOpen, setSettingsOpen,
   pagePreviewOpen, setPagePreviewOpen, previewRef, previewIndex, setPreviewIndex, openPagePreview,
   theme, setTheme, defaultPaper, setDefaultPaper, previewLayout, setPreviewLayout,
@@ -39,8 +39,8 @@ export function MobileStudio({
         <div className="topbar-actions">
           {activeView === 'documents' && selectedId && (
             <>
-              <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><FileText size={14} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>
-              <button className="button button-quiet compact-button" onClick={runSpellCheck} disabled={spellChecking} title={uiText?.check} aria-label={uiText?.check}><CheckCheck size={14} /></button>
+              {canEdit && <button className={`button ${editing ? 'button-primary' : 'button-quiet'}`} onClick={editing ? saveDocument : toggleEditing} disabled={editing && busy} title={editing ? 'Պահպանել' : uiText?.edit} aria-label={editing ? 'Պահպանել' : uiText?.edit}>{editing ? <><Save size={14} /><span>Պահպանել</span></> : <><FileText size={14} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>}
+              <button className="button button-quiet compact-button" onClick={runSpellCheck} disabled={spellChecking || editing} title={uiText?.check} aria-label={uiText?.check}><CheckCheck size={14} /></button>
               <button className="button button-quiet compact-button" onClick={openPagePreview} title="Էջերի նախադիտում" aria-label="Էջերի նախադիտում"><Grid2X2 size={14} /></button>
               <button className="button button-primary compact-button" onClick={openPrintPreview}><Printer size={14} /></button>
             </>
@@ -153,10 +153,10 @@ export function MobileStudio({
             {spellResults.length === 0 ? <p className="spell-empty">{spellChecking ? '...' : uiText?.noErrors}</p> : (
               <div className="spell-results">
                 {spellResults.map((result, index) => (
-                  <div className="spell-result" key={`${result.page}-${result.line}-${result.word}-${index}`}>
-                    <div><b>{result.word}</b><span>→ {result.suggestion || '—'}</span></div>
+                  <button type="button" className="spell-result" key={`${result.page}-${result.line}-${result.word}-${index}`} onClick={() => onSpellResultClick(result)}>
+                    <span className="spell-result-main"><b>{result.word}</b><span>→ {result.suggestion || '—'}</span></span>
                     <small>{uiText?.page} {result.page} · {uiText?.line} {result.line}</small>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}

@@ -2,3 +2,10 @@
 .word-preview-sheet{width:max-content;height:max-content;flex:0 0 auto;transform-origin:center;box-shadow:0 12px 34px rgba(0,0,0,.55)}
 .word-preview-sheet>.docx,.word-preview-sheet>.paper-page{margin:0!important}
 .word-preview-stage.preview-layout-spread{gap:18px}
+.word-preview-stage{box-sizing:border-box;padding:14px;align-items:center;justify-content:center}
+.word-preview-sheet{position:relative;flex:0 0 auto;margin:0!important;transform:none!important;background:#fff}
+.word-preview-sheet>section{background-color:#fff!important;color:#111827!important;opacity:1!important;filter:none!important}
+.spell-result{width:100%;display:block;border:0;border-bottom:1px solid rgba(148,163,184,.08);text-align:left;font:inherit;color:inherit;background:transparent;cursor:pointer}
+.spell-result:hover,.spell-result:focus-visible{background:rgba(148,163,184,.08);outline:none}
+.spell-result>span.spell-result-main{display:flex;align-items:center;justify-content:space-between;gap:12px;color:inherit}
+.spell-result-main>span{color:#86efac}
