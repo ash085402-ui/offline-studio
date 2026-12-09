@@ -1,11 +1,10 @@
 import React from 'react'
 import {
-  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, ScanSearch, ShieldCheck, Sparkles, Upload, X
+  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, ShieldCheck, Sparkles, Upload, X, Settings, CheckCheck, Grid2X2
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
 import { FileLibraryModal } from './FileLibraryModal'
 import { LocalSecuritySettings } from './LocalSecurity'
-import { ProofreadingModal } from './ProofreadingModal'
 
 export function MobileStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
@@ -16,8 +15,12 @@ export function MobileStudio({
   pinHash, createPin, removePin, pinInput, setPinInput, pinSetup, setPinSetup, securityMessage, lockApp,
   createDocument, newDocTitle, setNewDocTitle, newDocText, setNewDocText,
   newDocFormat, setNewDocFormat, newDocOutputFormat, setNewDocOutputFormat, PAPER_SIZES,
-  fileCategory, setFileCategory, proofreadingOpen, setProofreadingOpen, selectedFile,
-  scanSelectedDocument, navigateToProofreadingResult
+  fileCategory, setFileCategory, language, setLanguage, uiText, runSpellCheck, spellChecking, spellResults,
+  spellReportOpen, setSpellReportOpen, settingsOpen, setSettingsOpen,
+  pagePreviewOpen, setPagePreviewOpen, previewIndex, setPreviewIndex,
+  theme, setTheme, defaultPaper, setDefaultPaper, previewLayout, setPreviewLayout,
+  previewZoom, setPreviewZoom, spellRedUnderline, setSpellRedUnderline,
+  spellUnderlineEditing, setSpellUnderlineEditing, openCreateModal,
 }) {
   return (
     <div className="mobile-studio-wrapper" style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100vh', overflow: 'hidden' }}>
@@ -36,8 +39,9 @@ export function MobileStudio({
         <div className="topbar-actions">
           {activeView === 'documents' && selectedId && (
             <>
-              <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><FileText size={14} /><span>Խմբագրել</span></>}</button>
-              <button className="button button-quiet icon-only" onClick={() => setProofreadingOpen(true)} title="Ստուգել բառերը" aria-label="Ստուգել բառերը"><ScanSearch size={16} /></button>
+              <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><FileText size={14} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>
+              <button className="button button-quiet compact-button" onClick={runSpellCheck} disabled={spellChecking} title={uiText?.check} aria-label={uiText?.check}><CheckCheck size={14} /></button>
+              <button className="button button-quiet compact-button" onClick={() => setPagePreviewOpen(true)} title="Էջերի նախադիտում" aria-label="Էջերի նախադիտում"><Grid2X2 size={14} /></button>
               <button className="button button-primary compact-button" onClick={openPrintPreview}><Printer size={14} /></button>
             </>
           )}
@@ -53,13 +57,14 @@ export function MobileStudio({
         <div className="mobile-menu-overlay" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', zIndex: 1000, display: 'flex' }}>
           <div style={{ width: '280px', background: '#0b1220', height: '100%', padding: '20px', display: 'flex', flexDirection: 'column', gap: '15px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ color: '#fff', fontWeight: 'bold' }}>Մենյու</span>
+              <span style={{ color: '#fff', fontWeight: 'bold' }}>{uiText?.menu}</span>
               <button className="icon-button" onClick={() => setMenuOpen(false)}><X size={18} /></button>
             </div>
-            <button className="nav-item" onClick={() => { setActiveView('home'); setMenuOpen(false) }}><Activity size={16} /> Գլխավոր</button>
-            <button className="nav-item" onClick={() => { setActiveView('documents'); setMenuOpen(false); setFileDrawerOpen(true) }}><FileText size={16} /> Փաստաթղթեր ({files.length})</button>
-            {activeView !== 'home' && <button className="nav-item" onClick={() => { setCreateModalOpen(true); setMenuOpen(false) }}><FilePlus2 size={16} /> Նոր փաստաթուղթ</button>}
-            <button className="nav-item" onClick={() => { setActiveView('security'); setMenuOpen(false) }}><ShieldCheck size={16} /> Անվտանգություն</button>
+            <button className="nav-item" onClick={() => { setActiveView('home'); setMenuOpen(false) }}><Activity size={16} /> {uiText?.home}</button>
+            <button className="nav-item" onClick={() => { setActiveView('documents'); setMenuOpen(false) }}><FileText size={16} /> {uiText?.documents} ({files.length})</button>
+            {activeView !== 'home' && <button className="nav-item" onClick={() => { openCreateModal(); setMenuOpen(false) }}><FilePlus2 size={16} /> {uiText?.newDocument}</button>}
+            <button className="nav-item" onClick={() => { setActiveView('security'); setMenuOpen(false) }}><ShieldCheck size={16} /> {uiText?.security}</button>
+            <button className="nav-item" onClick={() => { setSettingsOpen(true); setMenuOpen(false) }}><Settings size={16} /> {uiText?.settings || 'Կարգավորումներ'}</button>
           </div>
         </div>
       )}
@@ -71,9 +76,9 @@ export function MobileStudio({
           <div className="welcome-page">
             <section className="welcome-stage">
               <div className="welcome-copy-block">
-                <p className="eyebrow">ԱՆՑԱՆՑԻՑ ԱՆԿԱԽ ՓԱՍՏԱԹՂԹԱՅԻՆ ՍՏՈՒԴԻԱ</p>
-                <h1>Աշխատեք ձեր փաստաթղթերի հետ՝ <span>ձեր պայմաններով։</span></h1>
-                <p>Offline Studio-ն մեկ հանգիստ և անվտանգ միջավայր է՝ փաստաթղթեր դիտելու, խմբագրելու և ստեղծելու համար։ Ձեր աշխատանքային ֆայլերը մնում են այս սարքում և հասանելի են նաև առանց ինտերնետի։</p>
+                <p className="eyebrow">{uiText?.homeEyebrow}</p>
+                <h1>{uiText?.homeTitle} <span>{uiText?.homeAccent}</span></h1>
+                <p>{uiText?.homeText}</p>
               </div>
               <div className="welcome-visual" aria-hidden="true">
                 <div className="welcome-paper welcome-paper-back"><i /><i /><i /></div>
@@ -82,9 +87,9 @@ export function MobileStudio({
               </div>
             </section>
             <section className="welcome-values" aria-label="Offline Studio-ի առանձնահատկությունները">
-              <article><span>01</span><div><h2>Տեղային պահոց</h2><p>Ֆայլերը պահպանվում են ձեր սարքում՝ առանց ամպային փոխանցման։</p></div></article>
-              <article><span>02</span><div><h2>Միասնական աշխատատարածք</h2><p>Word, PDF, Excel և պատկերներ՝ մեկ ընթեռնելի միջավայրում։</p></div></article>
-              <article><span>03</span><div><h2>Պատրաստ՝ անցանց աշխատանքի</h2><p>Բացեք և կառավարեք ձեր ֆայլերը՝ նույնիսկ առանց ցանցային կապի։</p></div></article>
+              <article><span>01</span><div><h2>{uiText?.localStorageTitle}</h2><p>{uiText?.localStorageText}</p></div></article>
+              <article><span>02</span><div><h2>{uiText?.workspaceTitle}</h2><p>{uiText?.workspaceText}</p></div></article>
+              <article><span>03</span><div><h2>{uiText?.offlineTitle}</h2><p>{uiText?.offlineText}</p></div></article>
             </section>
           </div>
         )}
@@ -109,12 +114,58 @@ export function MobileStudio({
           </div>
         )}
 
+        {settingsOpen && (
+          <div className="settings-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setSettingsOpen(false)}>
+            <div className="settings-modal" role="dialog" aria-modal="true" aria-label={uiText?.settings}>
+              <div className="settings-modal-header"><h1>{uiText?.settings}</h1><button className="icon-button" onClick={() => setSettingsOpen(false)}><X size={18} /></button></div>
+              <div className="settings-modal-body">
+                <div className="settings-section-row"><div><h2>{uiText?.language}</h2><p>{uiText?.languageHint}</p></div><select className="settings-select" value={language} onChange={(event) => setLanguage(event.target.value)}><option value="hy">Հայերեն</option><option value="ru">Русский</option><option value="en">English</option></select></div>
+                <div className="settings-section-row"><div><h2>Տեսք և էջադրում</h2><p>Թեմա և թղթի ձևաչափ</p></div><div className="theme-options"><button className={theme === 'dark' ? 'theme-option active' : 'theme-option'} onClick={() => setTheme('dark')}>Մութ</button><button className={theme === 'soft-dark' ? 'theme-option active' : 'theme-option'} onClick={() => setTheme('soft-dark')}>Մեղմ մուգ</button><button className={theme === 'light' ? 'theme-option active' : 'theme-option'} onClick={() => setTheme('light')}>Լուսավոր</button></div></div>
+                <div className="settings-section-row"><div><h2>Լռելյայն թուղթ</h2><p>Նոր փաստաթղթի չափը</p></div><select className="settings-select" value={defaultPaper} onChange={(event) => setDefaultPaper(event.target.value)}>{Object.keys(PAPER_SIZES).map((size) => <option key={size} value={size}>{PAPER_SIZES[size].label}</option>)}</select></div>
+                <div className="settings-section-row"><div><h2>Նախադիտում</h2><p>Դասավորություն և Zoom</p></div><div className="layout-options"><button className={previewLayout === 'single' ? 'theme-option active' : 'theme-option'} onClick={() => setPreviewLayout('single')}>Մեկ էջ</button><button className={previewLayout === 'spread' ? 'theme-option active' : 'theme-option'} onClick={() => setPreviewLayout('spread')}>Կողք-կողքի</button><label className="zoom-control"><input type="range" min="50" max="125" value={previewZoom} onChange={(event) => setPreviewZoom(Number(event.target.value))} /> <b>{previewZoom}%</b></label></div></div>
+                <div className="settings-section-row"><div><h2>Ուղղագրություն</h2><p>Կարմիր ընդգծման ընտրանքներ</p></div><div className="settings-switches"><label><input type="checkbox" checked={spellRedUnderline} onChange={(event) => setSpellRedUnderline(event.target.checked)} /> Միայն տառասխալները</label><label><input type="checkbox" checked={spellUnderlineEditing} onChange={(event) => setSpellUnderlineEditing(event.target.checked)} /> Ընդգծում խմբագրման ընթացքում</label></div></div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {pagePreviewOpen && (
+          <div className="page-preview-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setPagePreviewOpen(false)}>
+            <div className="page-preview-modal word-preview-modal" role="dialog" aria-modal="true" aria-label={uiText?.pagePreview}>
+              <div className="page-preview-header"><div><b>{uiText?.pagePreview}</b></div><button className="icon-button" onClick={() => setPagePreviewOpen(false)}><X size={18} /></button></div>
+              <div className={`word-preview-stage preview-layout-${previewLayout}`}><div className="word-preview-page" style={{ transform: `scale(${previewZoom / 100})` }}><i /><i /><i /><i /><i /><i /></div>{previewLayout === 'spread' && <div className="word-preview-page word-preview-page-second" style={{ transform: `scale(${previewZoom / 100})` }}><i /><i /><i /><i /><i /><i /></div>}</div>
+              <div className="word-preview-footer">
+                <button className="icon-button" disabled={previewIndex <= 1} onClick={() => { const next = Math.max(1, previewIndex - 1); setPreviewIndex(next); viewerRef.current?.querySelectorAll('.docx-wrapper > section.docx, .paper-page')?.[next - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>‹</button>
+                <span>{previewIndex} {uiText?.pagesOf} {pageCount}</span>
+                <button className="icon-button" disabled={previewIndex >= pageCount} onClick={() => { const next = Math.min(pageCount, previewIndex + 1); setPreviewIndex(next); viewerRef.current?.querySelectorAll('.docx-wrapper > section.docx, .paper-page')?.[next - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>›</button>
+                <label className="zoom-control">−<input type="range" min="50" max="125" value={previewZoom} onChange={(event) => setPreviewZoom(Number(event.target.value))} />+ <b>{previewZoom}%</b></label>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {spellReportOpen && activeView === 'documents' && (
+          <div className="spell-report mobile-spell-report" role="dialog" aria-label={uiText?.checkReport}>
+            <div className="spell-report-header">
+              <h2><CheckCheck size={16} /> {uiText?.checkReport}</h2>
+              <button className="icon-button" onClick={() => setSpellReportOpen(false)} aria-label="Close"><X size={15} /></button>
+            </div>
+            {spellResults.length === 0 ? <p className="spell-empty">{spellChecking ? '...' : uiText?.noErrors}</p> : (
+              <div className="spell-results">
+                {spellResults.map((result, index) => (
+                  <div className="spell-result" key={`${result.page}-${result.line}-${result.word}-${index}`}>
+                    <div><b>{result.word}</b><span>→ {result.suggestion || '—'}</span></div>
+                    <small>{uiText?.page} {result.page} · {uiText?.line} {result.line}</small>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </main>
       <CreateDocumentModal open={createModalOpen} onClose={() => setCreateModalOpen(false)} onCreate={createDocument}
         title={newDocTitle} setTitle={setNewDocTitle} text={newDocText} setText={setNewDocText}
         paperFormat={newDocFormat} setPaperFormat={setNewDocFormat} outputFormat={newDocOutputFormat} setOutputFormat={setNewDocOutputFormat} paperSizes={PAPER_SIZES} creating={busy} />
-      <ProofreadingModal open={proofreadingOpen} onClose={() => setProofreadingOpen(false)} file={selectedFile}
-        onScan={scanSelectedDocument} onNavigate={navigateToProofreadingResult} />
     </div>
   )
 }

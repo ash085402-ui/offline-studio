@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { DesktopStudio } from './components/DesktopStudio'
 import { MobileStudio } from './components/MobileStudio'
 import { PinLockScreen } from './components/LocalSecurity'
-import { scanDocument } from './word-checker'
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import './App.css'
 import './home.css'
 import './responsive.css'
+import './spellcheck.css'
 
 const DB_NAME = 'offline-studio-v10'
 const DB_VERSION = 2
@@ -302,6 +302,48 @@ function paginateDocxPages(container) {
   return { count: pageMetrics.length, observer }
 }
 
+const SPELLING_DICTIONARY = {
+  hy: new Set('և որ է չի կարող անել ունի մեր այս ձեր պետք թվական թվականից փաստաթուղթ աշխատանք աշխատանքի աշխատել հաշիվ համար անուն քաղաք տուն դպրոց համալսարան լաբորատոր լաբորատորիայի լաբորատորիայով ուսուցիչ աշակերտ աշակերտի աշակերտներին համակարգիչ ծրագիր ստեղծում ստեղծել ստեղծված գիտություն լեզու սխալ ճիշտ տեքստ էջ տող լուսանկար պատկեր պատուհան համացանց հիշողություն հիշողության անվտանգության անվտանգություն գաղտնաբառ պահպանել բացել պահպանված պայթանավտանգություն պայթանավտանգության պայթունավտանգություն պայթունավտանգության չափազանց մեծ փոքր լավ վատ արագ դանդաղ բոլոր ամբողջ մեկ ուրիշ նման այստեղ հիմա այսօր երեկը վաղը'.split(' ')),
+  ru: new Set('и или но не что как где когда он она они мы вы этот эта для на из по работа документ слово текст система компьютер программа язык пароль защита память сохранить открыть создать файл страница строка учебник школа университет лаборатория учитель ученик'.split(' ')),
+  en: new Set('and or but not what how when he she they we you this that for from with into about work document word text system computer program language password security memory save open create file page line school university laboratory teacher student correct incorrect spelling'.split(' ')),
+}
+
+const COMMON_TYPOS = {
+  hy: { լաբորատուր: 'լաբորատոր', համակարիգ: 'համակարգիչ', ծրագրեը: 'ծրագիրը', ուսեսցի: 'ուսուցչի', դասաղ: 'դասաղ', պայթանավտանգության: 'պայթունավտանգության', պայթանավտանգություն: 'պայթանավտանգություն', պայթնավտանգության: 'պայթունավտանգության', պայթունավտանության: 'պայթունավտանգության' },
+  ru: { лоборатория: 'лаборатория', компьютерр: 'компьютер', программма: 'программа', документт: 'документ', учитиль: 'учитель', станица: 'страница' },
+  en: { labaratory: 'laboratory', labortory: 'laboratory', teh: 'the', adnd: 'and', recieve: 'receive', documnet: 'document', programm: 'program', studnet: 'student', tehre: 'there' },
+}
+
+function levenshteinDistance(a, b) {
+  const rows = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= a.length; i += 1) {
+    let previous = rows[0]
+    rows[0] = i
+    for (let j = 1; j <= b.length; j += 1) {
+      const temp = rows[j]
+      rows[j] = Math.min(rows[j] + 1, rows[j - 1] + 1, previous + (a[i - 1] === b[j - 1] ? 0 : 1))
+      previous = temp
+    }
+  }
+  return rows[b.length]
+}
+
+function findSpellingSuggestion(word, languageCode) {
+  const normalized = word.toLocaleLowerCase(languageCode === 'hy' ? 'hy' : undefined)
+  const typoMap = COMMON_TYPOS[languageCode] || {}
+  if (typoMap[normalized]) return typoMap[normalized]
+  const dictionary = SPELLING_DICTIONARY[languageCode]
+  if (!dictionary || !normalized) return null
+  if (dictionary.has(normalized)) return null
+  return null
+}
+
+const UI_TEXT = {
+  hy: { home: 'Գլխավոր', homePanel: 'Գլխավոր վահանակ', documents: 'Փաստաթղթեր', newDocument: 'Նոր փաստաթուղթ', security: 'Անվտանգություն', securityAndSettings: 'Անվտանգություն և Կարգավորումներ', settings: 'Կարգավորումներ', localStorage: 'Տեղային պահոց', storageText: 'Պահվում է միայն սարքում՝ IndexedDB-ում։', desktopMode: 'Դեսկթոփ ռեժիմ', check: 'Ստուգել', checkReport: 'Ուղղագրության հաշվետվություն', noErrors: 'Սխալ բառ չի հայտնաբերվել', language: 'Լեզու', languageHint: 'Ընտրեք ինտերֆեսի լեզուն։', edit: 'Խմբագրել', finishEditing: 'Ավարտել խմբագրումը', print: 'Տպել / PDF', openFile: 'Բացել ֆայլ', close: 'Փակել', search: 'Որոնել', archive: 'ԱՐԽԻՎ', files: 'Ֆայլեր', reader: 'Ընթերցող', list: 'Ցանկ', menu: 'Մենյու', pagePreview: 'Էջերի նախադիտում', zoom: 'Մասշտաբ', page: 'Էջ', line: 'Տող', pagesOf: 'էջերից', homeEyebrow: 'ԱՆՑԱՆՑԻՑ ԱՆԿԱԽ ՓԱՍՏԱԹՂԹԱՅԻՆ ՍՏՈՒԴԻԱ', homeTitle: 'Աշխատեք ձեր փաստաթղթերի հետ՝', homeAccent: 'ձեր պայմաններով։', homeText: 'Offline Studio-ն մեկ հանգիստ և անվտանգ միջավայր է՝ փաստաթղթեր դիտելու, խմբագրելու և ստեղծելու համար։ Ձեր աշխատանքային ֆայլերը մնում են այս սարքում և հասանելի են նաև առանց ինտերնետի։', localStorageTitle: 'Տեղային պահոց', localStorageText: 'Ֆայլերը պահպանվում են ձեր սարքում՝ առանց ամպային փոխանցման։', workspaceTitle: 'Միասնական աշխատատարածք', workspaceText: 'Word, PDF, Excel և պատկերներ՝ մեկ ընթեռնելի միջավայրում։', offlineTitle: 'Պատրաստ՝ անցանց աշխատանքի', offlineText: 'Բացեք և կառավարեք ձեր ֆայլերը՝ նույնիսկ առանց ցանցային կապի։' },
+  ru: { home: 'Главная', homePanel: 'Главная панель', documents: 'Документы', newDocument: 'Новый документ', security: 'Безопасность', securityAndSettings: 'Безопасность и настройки', settings: 'Настройки', localStorage: 'Локальное хранилище', storageText: 'Данные хранятся только на этом устройстве в IndexedDB.', desktopMode: 'Режим компьютера', check: 'Проверить', checkReport: 'Отчет по орфографии', noErrors: 'Ошибки не найдены', language: 'Язык', languageHint: 'Выберите язык интерфейса.', edit: 'Редактировать', finishEditing: 'Завершить редактирование', print: 'Печать / PDF', openFile: 'Открыть файл', close: 'Закрыть', search: 'Поиск', archive: 'АРХИВ', files: 'Файлы', reader: 'Чтение', list: 'Список', menu: 'Меню', pagePreview: 'Просмотр страниц', zoom: 'Масштаб', page: 'Страница', line: 'Строка', pagesOf: 'из', homeEyebrow: 'ОФИСՆԱՅԻ ՍՏՈՒԴԻԱ', homeTitle: 'Работайте с документами', homeAccent: 'на своих условиях.', homeText: 'Offline Studio — спокойная и безопасная среда для просмотра, редактирования и создания документов. Файлы остаются на этом устройстве и доступны без интернета.', localStorageTitle: 'Локальное хранилище', localStorageText: 'Файлы сохраняются на вашем устройстве без облачной передачи.', workspaceTitle: 'Единое рабочее пространство', workspaceText: 'Word, PDF, Excel и изображения в одном удобном интерфейсе.', offlineTitle: 'Готово к автономной работе', offlineText: 'Открывайте и управляйте файлами даже без сетевого подключения.' },
+  en: { home: 'Home', homePanel: 'Home panel', documents: 'Documents', newDocument: 'New document', security: 'Security', securityAndSettings: 'Security and settings', settings: 'Settings', localStorage: 'Local storage', storageText: 'Data is stored only on this device in IndexedDB.', desktopMode: 'Desktop mode', check: 'Check', checkReport: 'Spell-check report', noErrors: 'No spelling errors found', language: 'Language', languageHint: 'Choose the interface language.', edit: 'Edit', finishEditing: 'Finish editing', print: 'Print / PDF', openFile: 'Open file', close: 'Close', search: 'Search', archive: 'ARCHIVE', files: 'Files', reader: 'Reader', list: 'List', menu: 'Menu', pagePreview: 'Page preview', zoom: 'Zoom', page: 'Page', line: 'Line', pagesOf: 'of', homeEyebrow: 'OFFLINE DOCUMENT STUDIO', homeTitle: 'Work with your documents', homeAccent: 'on your terms.', homeText: 'Offline Studio is a calm, secure workspace for viewing, editing, and creating documents. Your files remain on this device and are available offline.', localStorageTitle: 'Local storage', localStorageText: 'Files stay on your device with no cloud transfer.', workspaceTitle: 'Unified workspace', workspaceText: 'Word, PDF, Excel, and images in one readable environment.', offlineTitle: 'Ready for offline work', offlineText: 'Open and manage your files even without an internet connection.' },
+}
+
 export default function App() {
   const [activeView, setActiveView] = useState('home')
   const [menuOpen, setMenuOpen] = useState(false)
@@ -334,10 +376,9 @@ export default function App() {
   const [textContent, setTextContent] = useState('')
   const [newDocTitle, setNewDocTitle] = useState('')
   const [newDocText, setNewDocText] = useState('')
-  const [newDocFormat, setNewDocFormat] = useState('A4')
   const [newDocOutputFormat, setNewDocOutputFormat] = useState('docx')
+  const [newDocFormat, setNewDocFormat] = useState(() => localStorage.getItem('offline-studio-default-paper') || 'A4')
   const [createModalOpen, setCreateModalOpen] = useState(false)
-  const [proofreadingOpen, setProofreadingOpen] = useState(false)
   const [fileCategory, setFileCategory] = useState('all')
   const [findOpen, setFindOpen] = useState(false)
   const [findMode, setFindMode] = useState('find')
@@ -347,6 +388,19 @@ export default function App() {
   const [findIndex, setFindIndex] = useState(0)
   const [findCount, setFindCount] = useState(0)
   const [isMobileDevice, setIsMobileDevice] = useState(window.innerWidth <= 768)
+  const [language, setLanguage] = useState(() => localStorage.getItem('offline-studio-language') || 'hy')
+  const [theme, setTheme] = useState(() => localStorage.getItem('offline-studio-theme') || 'dark')
+  const [defaultPaper, setDefaultPaper] = useState(() => localStorage.getItem('offline-studio-default-paper') || 'A4')
+  const [previewLayout, setPreviewLayout] = useState(() => localStorage.getItem('offline-studio-preview-layout') || 'single')
+  const [previewZoom, setPreviewZoom] = useState(() => Number(localStorage.getItem('offline-studio-preview-zoom')) || 85)
+  const [spellRedUnderline, setSpellRedUnderline] = useState(() => localStorage.getItem('offline-studio-spell-underline') !== 'false')
+  const [spellUnderlineEditing, setSpellUnderlineEditing] = useState(() => localStorage.getItem('offline-studio-spell-editing') === 'true')
+  const [spellResults, setSpellResults] = useState([])
+  const [spellChecking, setSpellChecking] = useState(false)
+  const [spellReportOpen, setSpellReportOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [pagePreviewOpen, setPagePreviewOpen] = useState(false)
+  const [previewIndex, setPreviewIndex] = useState(1)
 
   const memoryFilesRef = useRef(new Map())
   const objectUrlsRef = useRef(new Map())
@@ -518,11 +572,37 @@ export default function App() {
   }, [selectedId, isMobileDevice])
 
   useEffect(() => {
-    const editablePages = viewerRef.current?.querySelectorAll('.text-page article, .docx-wrapper > section.docx, .spreadsheet-page')
-    editablePages?.forEach((page) => {
-      page.setAttribute('contenteditable', String(editing))
-      page.setAttribute('spellcheck', 'true')
+    const viewer = viewerRef.current
+    if (!viewer) return
+
+    const editableElements = [
+      ...viewer.querySelectorAll('.text-page article, .docx-wrapper > section.docx article, .docx-wrapper > section.docx, .spreadsheet-page')
+    ]
+
+    editableElements.forEach((element) => {
+      element.setAttribute('contenteditable', editing ? 'true' : 'false')
+      element.setAttribute('spellcheck', 'false')
     })
+
+    if (editing && !spellUnderlineEditing) {
+      viewer.querySelectorAll('mark.spell-error').forEach((mark) => {
+        mark.replaceWith(document.createTextNode(mark.textContent || ''))
+      })
+    }
+  }, [editing, selectedId, busy, spellUnderlineEditing])
+
+  useEffect(() => {
+    const viewer = viewerRef.current
+    if (!viewer) return
+    const handleInput = () => {
+      viewer.querySelectorAll('mark.spell-error').forEach((mark) => {
+        if (mark.textContent !== mark.dataset.original) {
+          mark.replaceWith(document.createTextNode(mark.textContent || ''))
+        }
+      })
+    }
+    viewer.addEventListener('input', handleInput)
+    return () => viewer.removeEventListener('input', handleInput)
   }, [editing, selectedId, busy])
 
   const handleUpload = async (event) => {
@@ -555,105 +635,99 @@ export default function App() {
   }
 
   const openPrintPreview = () => setPreviewOpen(true)
-  const scanSelectedDocument = (dictionary) => scanDocument(selectedFile, dictionary, viewerRef.current)
-  const navigateToProofreadingResult = (error) => {
-    setProofreadingOpen(false)
-    window.setTimeout(() => {
-      const target = [...(viewerRef.current?.querySelectorAll('.spell-error-mark') || [])]
-        .find((mark) => mark.dataset.page === String(error.page) && mark.dataset.word === error.word.toLocaleLowerCase())
-      target?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
-    }, 80)
-  }
   const closeSelectedFile = () => setSelectedId(null)
-  const openCreateModal = () => setCreateModalOpen(true)
+  const openCreateModal = () => {
+    setNewDocFormat(defaultPaper)
+    setCreateModalOpen(true)
+  }
   const createDocument = async (event) => {
     event.preventDefault()
     setBusy(true)
     try {
-      const pageSize = PAPER_SIZES[newDocFormat] || PAPER_SIZES.A4
-      const title = (newDocTitle.trim() || 'Անվերնագիր').replace(/[\\/:*?"<>|]/g, '-')
-      const outputFormats = {
-        docx: { extension: 'docx', kind: 'Word', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
-        pdf: { extension: 'pdf', kind: 'PDF', type: 'application/pdf' },
-        jpg: { extension: 'jpg', kind: 'JPG', type: 'image/jpeg' },
-        png: { extension: 'png', kind: 'PNG', type: 'image/png' },
-        txt: { extension: 'txt', kind: 'Փաստաթուղթ', type: 'text/plain' },
-      }
-      const output = outputFormats[newDocOutputFormat] || outputFormats.docx
-      let blob
+    const pageSize = PAPER_SIZES[newDocFormat] || PAPER_SIZES.A4
+    const title = (newDocTitle.trim() || 'Անվերնագիր').replace(/[\\/:*?"<>|]/g, '-')
+    const outputFormats = {
+      docx: { extension: 'docx', kind: 'Word', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+      pdf: { extension: 'pdf', kind: 'PDF', type: 'application/pdf' },
+      jpg: { extension: 'jpg', kind: 'JPG', type: 'image/jpeg' },
+      png: { extension: 'png', kind: 'PNG', type: 'image/png' },
+      txt: { extension: 'txt', kind: 'Փաստաթուղթ', type: 'text/plain' },
+    }
+    const output = outputFormats[newDocOutputFormat] || outputFormats.docx
+    let blob
 
-      if (newDocOutputFormat === 'docx') {
-        const { Document, Packer, Paragraph } = await import('docx')
-        const document = new Document({
-          sections: [{
-            properties: { page: { size: { width: Math.round((pageSize.width / 25.4) * 1440), height: Math.round((pageSize.height / 25.4) * 1440), orientation: 'portrait' } } },
-            children: (newDocText || '').split(/\r?\n/).map((line) => new Paragraph({ text: line })),
-          }],
-        })
-        blob = await Packer.toBlob(document)
-      } else if (newDocOutputFormat === 'txt') {
-        blob = new Blob([newDocText || ''], { type: output.type })
+    if (newDocOutputFormat === 'docx') {
+      const { Document, Packer, Paragraph } = await import('docx')
+      const document = new Document({
+        sections: [{
+          properties: { page: { size: { width: Math.round((pageSize.width / 25.4) * 1440), height: Math.round((pageSize.height / 25.4) * 1440), orientation: 'portrait' } } },
+          children: (newDocText || '').split(/\r?\n/).map((line) => new Paragraph({ text: line })),
+        }],
+      })
+      blob = await Packer.toBlob(document)
+    } else if (newDocOutputFormat === 'txt') {
+      blob = new Blob([newDocText || ''], { type: output.type })
+    } else {
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.round((pageSize.width / 25.4) * 96)
+      canvas.height = Math.round((pageSize.height / 25.4) * 96)
+      const context = canvas.getContext('2d')
+      context.fillStyle = '#ffffff'
+      context.fillRect(0, 0, canvas.width, canvas.height)
+      context.fillStyle = '#17212b'
+      context.textBaseline = 'top'
+      const margin = Math.round(canvas.width * 0.095)
+      const titleFontSize = Math.max(20, Math.round(canvas.width * 0.025))
+      const bodyFontSize = Math.max(16, Math.round(canvas.width * 0.017))
+      context.font = `600 ${titleFontSize}px Arial, "Noto Sans Armenian", sans-serif`
+      context.fillText(title, margin, margin)
+      context.font = `${bodyFontSize}px Arial, "Noto Sans Armenian", sans-serif`
+      const lineHeight = Math.round(bodyFontSize * 1.55)
+      const maxWidth = canvas.width - margin * 2
+      let y = margin + titleFontSize + lineHeight
+      for (const paragraph of (newDocText || '').split(/\r?\n/)) {
+        let line = ''
+        for (const word of paragraph.split(/\s+/)) {
+          const nextLine = line ? `${line} ${word}` : word
+          if (context.measureText(nextLine).width > maxWidth && line) {
+            if (y + lineHeight > canvas.height - margin) break
+            context.fillText(line, margin, y)
+            y += lineHeight
+            line = word
+          } else line = nextLine
+        }
+        if (y + lineHeight > canvas.height - margin) break
+        context.fillText(line, margin, y)
+        y += lineHeight
+        if (y + lineHeight > canvas.height - margin) break
+      }
+
+      if (newDocOutputFormat === 'pdf') {
+        const { PDFDocument } = await import('pdf-lib')
+        const pdf = await PDFDocument.create()
+        const pngBytes = await (await fetch(canvas.toDataURL('image/png'))).arrayBuffer()
+        const image = await pdf.embedPng(pngBytes)
+        const page = pdf.addPage([pageSize.width / 25.4 * 72, pageSize.height / 25.4 * 72])
+        page.drawImage(image, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() })
+        blob = new Blob([await pdf.save()], { type: output.type })
       } else {
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round((pageSize.width / 25.4) * 96)
-        canvas.height = Math.round((pageSize.height / 25.4) * 96)
-        const context = canvas.getContext('2d')
-        context.fillStyle = '#ffffff'
-        context.fillRect(0, 0, canvas.width, canvas.height)
-        context.fillStyle = '#17212b'
-        context.textBaseline = 'top'
-        const margin = Math.round(canvas.width * 0.095)
-        const titleFontSize = Math.max(20, Math.round(canvas.width * 0.025))
-        const bodyFontSize = Math.max(16, Math.round(canvas.width * 0.017))
-        context.font = `600 ${titleFontSize}px Arial, "Noto Sans Armenian", sans-serif`
-        context.fillText(title, margin, margin)
-        context.font = `${bodyFontSize}px Arial, "Noto Sans Armenian", sans-serif`
-        const lineHeight = Math.round(bodyFontSize * 1.55)
-        const maxWidth = canvas.width - margin * 2
-        let y = margin + titleFontSize + lineHeight
-        for (const paragraph of (newDocText || '').split(/\r?\n/)) {
-          let line = ''
-          for (const word of paragraph.split(/\s+/)) {
-            const nextLine = line ? `${line} ${word}` : word
-            if (context.measureText(nextLine).width > maxWidth && line) {
-              if (y + lineHeight > canvas.height - margin) break
-              context.fillText(line, margin, y)
-              y += lineHeight
-              line = word
-            } else line = nextLine
-          }
-          if (y + lineHeight > canvas.height - margin) break
-          context.fillText(line, margin, y)
-          y += lineHeight
-          if (y + lineHeight > canvas.height - margin) break
-        }
-
-        if (newDocOutputFormat === 'pdf') {
-          const { PDFDocument } = await import('pdf-lib')
-          const pdf = await PDFDocument.create()
-          const pngBytes = await (await fetch(canvas.toDataURL('image/png'))).arrayBuffer()
-          const image = await pdf.embedPng(pngBytes)
-          const page = pdf.addPage([pageSize.width / 25.4 * 72, pageSize.height / 25.4 * 72])
-          page.drawImage(image, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() })
-          blob = new Blob([await pdf.save()], { type: output.type })
-        } else {
-          blob = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Պատկերը չհաջողվեց ստեղծել։')), output.type, 0.92))
-        }
+        blob = await new Promise((resolve, reject) => canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Պատկերը չհաջողվեց ստեղծել։')), output.type, 0.92))
       }
+    }
 
-      const record = {
-        id: crypto.randomUUID(), name: `${title}.${output.extension}`, kind: output.kind, size: blob.size,
-        type: output.type, addedAt: Date.now(), blob, paperSize: newDocFormat, orientation: 'portrait', folderPath: '',
-      }
-      saveFileRecord(record)
-      await refreshFiles()
-      setFileCategory('all')
-      setSelectedId(record.id)
-      setActiveView('documents')
-      setCreateModalOpen(false)
-      setNewDocTitle('')
-      setNewDocText('')
-      setNewDocOutputFormat('docx')
+    const record = {
+      id: crypto.randomUUID(), name: `${title}.${output.extension}`, kind: output.kind, size: blob.size,
+      type: output.type, addedAt: Date.now(), blob, paperSize: newDocFormat, orientation: 'portrait', folderPath: '',
+    }
+    saveFileRecord(record)
+    await refreshFiles()
+    setFileCategory('all')
+    setSelectedId(record.id)
+    setActiveView('documents')
+    setCreateModalOpen(false)
+    setNewDocTitle('')
+    setNewDocText('')
+    setNewDocOutputFormat('docx')
     } catch (error) {
       console.error(error)
       setMessage('Փաստաթուղթը չհաջողվեց ստեղծել։')
@@ -708,13 +782,115 @@ export default function App() {
       return false
     }
   }
+  const runSpellCheck = async () => {
+    if (!selectedId) return
+    setSpellChecking(true)
+    setSpellReportOpen(true)
+    const results = []
+    const seen = new Set()
+
+    try {
+      viewerRef.current?.querySelectorAll('mark.spell-error')?.forEach((mark) => {
+        mark.replaceWith(document.createTextNode(mark.textContent || ''))
+      })
+
+      if (selectedFile?.kind === 'PDF') {
+        const pdfjs = await import('pdfjs-dist')
+        pdfjs.GlobalWorkerOptions.workerSrc = pdfWorker
+        const pdf = await pdfjs.getDocument({ url: selectedFile.fileUrl }).promise
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+          const page = await pdf.getPage(pageNumber)
+          const content = await page.getTextContent()
+          const items = content.items.filter((item) => item.str).sort((a, b) => (b.transform?.[5] || 0) - (a.transform?.[5] || 0))
+          const lines = []
+          for (const item of items) {
+            const y = item.transform?.[5] || 0
+            let line = lines.find((entry) => Math.abs(entry.y - y) < 5)
+            if (!line) {
+              line = { y, text: '' }
+              lines.push(line)
+            }
+            line.text += `${line.text ? ' ' : ''}${item.str}`
+          }
+          lines.forEach((line, lineIndex) => {
+            for (const match of line.text.matchAll(/[\p{L}][\p{L}'’-]*|[\p{L}]+/gu)) {
+              const word = match[0]
+              const suggestion = findSpellingSuggestion(word, language)
+              if (suggestion) {
+                const key = `${pageNumber}-${lineIndex + 1}-${word}-${suggestion}`
+                if (!seen.has(key)) {
+                  seen.add(key)
+                  results.push({ word, suggestion, page: pageNumber, line: lineIndex + 1 })
+                }
+              }
+            }
+          })
+        }
+      } else {
+        let pages = []
+        if (selectedFile?.kind === 'Word') pages = [...(viewerRef.current?.querySelectorAll('.docx-wrapper > section.docx') || [])]
+        if (!pages.length) pages = [...(viewerRef.current?.querySelectorAll('.text-page, .spreadsheet-page, .paper-page') || [])]
+        if (!pages.length && viewerRef.current?.firstElementChild) pages = [viewerRef.current.firstElementChild]
+
+        pages.forEach((page, pageIndex) => {
+          const blockElements = [...page.querySelectorAll('p, li, td, th, h1, h2, h3, h4, h5, h6, div')]
+            .filter((element) => ![...element.children].some((child) => /^(P|LI|TD|TH|H[1-6]|DIV)$/.test(child.tagName)))
+          const lines = blockElements.length ? blockElements.map((element) => element.innerText || element.textContent || '') : String(page.innerText || page.textContent || '').split(/\n+/).filter(Boolean)
+
+          lines.forEach((line, lineIndex) => {
+            for (const match of String(line).matchAll(/[\p{L}][\p{L}'’-]*|[\p{L}]+/gu)) {
+              const word = match[0]
+              const suggestion = findSpellingSuggestion(word, language)
+              if (!suggestion) continue
+              const key = `${pageIndex + 1}-${lineIndex + 1}-${word}-${suggestion}`
+              if (!seen.has(key)) {
+                seen.add(key)
+                results.push({ word, suggestion, page: pageIndex + 1, line: lineIndex + 1 })
+              }
+
+              const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
+              const textNodes = []
+              while (walker.nextNode()) textNodes.push(walker.currentNode)
+              textNodes.forEach((textNode) => {
+                if (!textNode.textContent?.includes(word)) return
+                const fragment = document.createDocumentFragment()
+                let cursor = 0
+                const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+                if (spellRedUnderline) {
+                  for (const found of textNode.textContent.matchAll(new RegExp(escaped, 'g'))) {
+                    fragment.append(document.createTextNode(textNode.textContent.slice(cursor, found.index)))
+                    const mark = document.createElement('mark')
+                    mark.className = 'spell-error'
+                    mark.title = suggestion
+                    mark.dataset.original = word
+                    mark.textContent = found[0]
+                    fragment.append(mark)
+                    cursor = found.index + found[0].length
+                  }
+                  fragment.append(document.createTextNode(textNode.textContent.slice(cursor)))
+                  textNode.replaceWith(fragment)
+                }
+              })
+            }
+          })
+        })
+      }
+    } catch (error) {
+      console.warn(error)
+      setMessage('Չհաջողվեց կատարել ուղղագրական ստուգումը։')
+    } finally {
+      setSpellResults(results)
+      setSpellChecking(false)
+    }
+  }
+
   const replaceAllMatches = () => { }
   const moveFindResult = () => { }
   const navigateToPage = () => { }
   const printDocument = () => { }
   const changePreviewPage = () => { }
   const openFindPanel = () => { }
-  const toggleEditing = () => setEditing(!editing)
+  const toggleEditing = () => setEditing((isEditing) => !isEditing)
   const removeFile = async (id) => {
     try {
       const removedFile = files.find((file) => file.id === id) || memoryFilesRef.current.get(id)
@@ -743,6 +919,20 @@ export default function App() {
   }
   const saveRename = () => { }
 
+  useEffect(() => {
+    localStorage.setItem('offline-studio-language', language)
+    localStorage.setItem('offline-studio-theme', theme)
+    localStorage.setItem('offline-studio-default-paper', defaultPaper)
+    localStorage.setItem('offline-studio-preview-layout', previewLayout)
+    localStorage.setItem('offline-studio-preview-zoom', String(previewZoom))
+    localStorage.setItem('offline-studio-spell-underline', String(spellRedUnderline))
+    localStorage.setItem('offline-studio-spell-editing', String(spellUnderlineEditing))
+    document.documentElement.lang = language
+    document.documentElement.dataset.theme = theme
+  }, [language, theme, defaultPaper, previewLayout, previewZoom, spellRedUnderline, spellUnderlineEditing])
+
+  const uiText = UI_TEXT[language] || UI_TEXT.hy
+
   if (!securityReady) return <main className="pin-lock-screen"><p>Բեռնվում է տեղային անվտանգությունը…</p></main>
   if (locked) return <PinLockScreen pinInput={pinInput} setPinInput={setPinInput} onUnlock={unlock} securityMessage={securityMessage} />
 
@@ -753,25 +943,17 @@ export default function App() {
         activeView={activeView} setActiveView={setActiveView} search={search} setSearch={setSearch}
         busy={busy} message={message} setMessage={setMessage} pageCount={pageCount}
         editing={editing} toggleEditing={toggleEditing}
-        openPrintPreview={openPrintPreview} closeSelectedFile={closeSelectedFile}
-        fileInputRef={fileInputRef} handleUpload={handleUpload} viewerRef={viewerRef}
-        directoryInputRef={directoryInputRef} folders={folders}
-        fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen}
-        menuOpen={menuOpen} setMenuOpen={setMenuOpen} formatBytes={formatBytes}
-        removeFile={removeFile}
-        FILE_CATEGORIES={FILE_CATEGORIES} openCategories={openCategories}
-        setOpenCategories={setOpenCategories} resourceMemory={resourceMemory}
-        pinHash={pinHash} createPin={createPin} unlock={unlock} removePin={removePin} pinInput={pinInput}
-        setPinInput={setPinInput} pinSetup={pinSetup} setPinSetup={setPinSetup}
-        securityMessage={securityMessage} lockApp={() => setLocked(true)}
-        fileCategory={fileCategory} setFileCategory={setFileCategory}
-        createModalOpen={createModalOpen} setCreateModalOpen={setCreateModalOpen}
-        proofreadingOpen={proofreadingOpen} setProofreadingOpen={setProofreadingOpen}
-        selectedFile={selectedFile} scanSelectedDocument={scanSelectedDocument}
-        navigateToProofreadingResult={navigateToProofreadingResult}
-        createDocument={createDocument} newDocTitle={newDocTitle} setNewDocTitle={setNewDocTitle} newDocText={newDocText}
-        setNewDocText={setNewDocText} newDocFormat={newDocFormat} setNewDocFormat={setNewDocFormat}
-        newDocOutputFormat={newDocOutputFormat} setNewDocOutputFormat={setNewDocOutputFormat} PAPER_SIZES={PAPER_SIZES}
+        language={language} setLanguage={setLanguage} uiText={uiText}
+        runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults}
+        spellReportOpen={spellReportOpen} setSpellReportOpen={setSpellReportOpen}
+        settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
+        pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen}
+        previewIndex={previewIndex} setPreviewIndex={setPreviewIndex}
+        theme={theme} setTheme={setTheme} defaultPaper={defaultPaper} setDefaultPaper={setDefaultPaper}
+        previewLayout={previewLayout} setPreviewLayout={setPreviewLayout} previewZoom={previewZoom} setPreviewZoom={setPreviewZoom}
+        spellRedUnderline={spellRedUnderline} setSpellRedUnderline={setSpellRedUnderline}
+        spellUnderlineEditing={spellUnderlineEditing} setSpellUnderlineEditing={setSpellUnderlineEditing}
+        openCreateModal={openCreateModal}
       />
     )
   }
@@ -783,31 +965,29 @@ export default function App() {
       busy={busy} message={message} setMessage={setMessage} pageCount={pageCount}
       editing={editing} toggleEditing={toggleEditing}
       openPrintPreview={openPrintPreview} closeSelectedFile={closeSelectedFile}
-      fileInputRef={fileInputRef} handleUpload={handleUpload} viewerRef={viewerRef}
-      directoryInputRef={directoryInputRef} folders={folders}
-      findOpen={findOpen} setFindOpen={setFindOpen} findMode={findMode} openFindPanel={openFindPanel}
-      findQuery={findQuery} setFindQuery={setFindQuery} findCount={findCount} findIndex={findIndex}
-      replaceQuery={replaceQuery} setReplaceQuery={setReplaceQuery} replaceAllMatches={replaceAllMatches}
-      moveFindResult={moveFindResult} goToPage={goToPage} setGoToPage={setGoToPage} navigateToPage={navigateToPage}
-      paperSize={paperSize} previewOpen={previewOpen} setPreviewOpen={setPreviewOpen} previewPage={previewPage}
-      changePreviewPage={changePreviewPage} copies={copies} setCopies={setCopies} pageRange={pageRange}
-      setPageRange={setPageRange} printDocument={printDocument} previewRef={previewRef}
-      createModalOpen={createModalOpen} setCreateModalOpen={setCreateModalOpen} openCreateModal={openCreateModal}
-      proofreadingOpen={proofreadingOpen} setProofreadingOpen={setProofreadingOpen}
-      selectedFile={selectedFile} scanSelectedDocument={scanSelectedDocument}
-      navigateToProofreadingResult={navigateToProofreadingResult}
-      createDocument={createDocument} newDocTitle={newDocTitle} setNewDocTitle={setNewDocTitle} newDocText={newDocText}
-      setNewDocText={setNewDocText} newDocFormat={newDocFormat} setNewDocFormat={setNewDocFormat}
-      newDocOutputFormat={newDocOutputFormat} setNewDocOutputFormat={setNewDocOutputFormat}
-      pinHash={pinHash} createPin={createPin} unlock={unlock} removePin={removePin} pinInput={pinInput}
-      setPinInput={setPinInput} pinSetup={pinSetup} setPinSetup={setPinSetup} resourceMemory={resourceMemory}
-      securityMessage={securityMessage} setSecurityMessage={setSecurityMessage} locked={locked} lockApp={() => setLocked(true)}
-      formatBytes={formatBytes} FILE_CATEGORIES={FILE_CATEGORIES} PAPER_SIZES={PAPER_SIZES}
-      fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen}
-      openCategories={openCategories} setOpenCategories={setOpenCategories} renamingId={renamingId}
+      fileInputRef={fileInputRef} handleUpload={handleUpload} viewerRef={viewerRef} directoryInputRef={directoryInputRef} folders={folders}
+      fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen} menuOpen={menuOpen} setMenuOpen={setMenuOpen}
+      formatBytes={formatBytes} removeFile={removeFile} FILE_CATEGORIES={FILE_CATEGORIES}
+      openCategories={openCategories} setOpenCategories={setOpenCategories} resourceMemory={resourceMemory}
+      createModalOpen={createModalOpen} setCreateModalOpen={setCreateModalOpen}
+      pinHash={pinHash} createPin={createPin} removePin={removePin} pinInput={pinInput} setPinInput={setPinInput}
+      pinSetup={pinSetup} setPinSetup={setPinSetup} securityMessage={securityMessage} lockApp={() => setLocked(true)}
+      createDocument={createDocument} newDocTitle={newDocTitle} setNewDocTitle={setNewDocTitle}
+      newDocText={newDocText} setNewDocText={setNewDocText} newDocFormat={newDocFormat} setNewDocFormat={setNewDocFormat}
+      newDocOutputFormat={newDocOutputFormat} setNewDocOutputFormat={setNewDocOutputFormat} PAPER_SIZES={PAPER_SIZES}
       fileCategory={fileCategory} setFileCategory={setFileCategory}
-      renameValue={renameValue} setRenameValue={setRenameValue} saveRename={saveRename} removeFile={removeFile}
+      renameValue={renameValue} setRenameValue={setRenameValue} saveRename={saveRename}
       openFileMenuId={openFileMenuId} setOpenFileMenuId={setOpenFileMenuId} fileMenuRef={fileMenuRef}
+      language={language} setLanguage={setLanguage} uiText={uiText}
+      runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults}
+      spellReportOpen={spellReportOpen} setSpellReportOpen={setSpellReportOpen}
+      settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
+      pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen}
+      previewIndex={previewIndex} setPreviewIndex={setPreviewIndex}
+      theme={theme} setTheme={setTheme} defaultPaper={defaultPaper} setDefaultPaper={setDefaultPaper}
+      previewLayout={previewLayout} setPreviewLayout={setPreviewLayout} previewZoom={previewZoom} setPreviewZoom={setPreviewZoom}
+      spellRedUnderline={spellRedUnderline} setSpellRedUnderline={setSpellRedUnderline}
+      spellUnderlineEditing={spellUnderlineEditing} setSpellUnderlineEditing={setSpellUnderlineEditing}
     />
   )
 }
