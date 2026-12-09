@@ -17,7 +17,7 @@ export function MobileStudio({
   newDocFormat, setNewDocFormat, newDocOutputFormat, setNewDocOutputFormat, PAPER_SIZES,
   fileCategory, setFileCategory, language, setLanguage, uiText, runSpellCheck, spellChecking, spellResults,
   spellReportOpen, setSpellReportOpen, settingsOpen, setSettingsOpen,
-  pagePreviewOpen, setPagePreviewOpen, previewIndex, setPreviewIndex,
+  pagePreviewOpen, setPagePreviewOpen, previewRef, previewIndex, setPreviewIndex, openPagePreview,
   theme, setTheme, defaultPaper, setDefaultPaper, previewLayout, setPreviewLayout,
   previewZoom, setPreviewZoom, spellRedUnderline, setSpellRedUnderline,
   spellUnderlineEditing, setSpellUnderlineEditing, openCreateModal,
@@ -41,7 +41,7 @@ export function MobileStudio({
             <>
               <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><FileText size={14} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>
               <button className="button button-quiet compact-button" onClick={runSpellCheck} disabled={spellChecking} title={uiText?.check} aria-label={uiText?.check}><CheckCheck size={14} /></button>
-              <button className="button button-quiet compact-button" onClick={() => setPagePreviewOpen(true)} title="Էջերի նախադիտում" aria-label="Էջերի նախադիտում"><Grid2X2 size={14} /></button>
+              <button className="button button-quiet compact-button" onClick={openPagePreview} title="Էջերի նախադիտում" aria-label="Էջերի նախադիտում"><Grid2X2 size={14} /></button>
               <button className="button button-primary compact-button" onClick={openPrintPreview}><Printer size={14} /></button>
             </>
           )}
@@ -62,7 +62,7 @@ export function MobileStudio({
             </div>
             <button className="nav-item" onClick={() => { setActiveView('home'); setMenuOpen(false) }}><Activity size={16} /> {uiText?.home}</button>
             <button className="nav-item" onClick={() => { setActiveView('documents'); setMenuOpen(false) }}><FileText size={16} /> {uiText?.documents} ({files.length})</button>
-            {activeView !== 'home' && <button className="nav-item" onClick={() => { openCreateModal(); setMenuOpen(false) }}><FilePlus2 size={16} /> {uiText?.newDocument}</button>}
+            <button className="nav-item" onClick={() => { openCreateModal(); setMenuOpen(false) }}><FilePlus2 size={16} /> {uiText?.newDocument}</button>
             <button className="nav-item" onClick={() => { setActiveView('security'); setMenuOpen(false) }}><ShieldCheck size={16} /> {uiText?.security}</button>
             <button className="nav-item" onClick={() => { setSettingsOpen(true); setMenuOpen(false) }}><Settings size={16} /> {uiText?.settings || 'Կարգավորումներ'}</button>
           </div>
@@ -133,11 +133,11 @@ export function MobileStudio({
           <div className="page-preview-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setPagePreviewOpen(false)}>
             <div className="page-preview-modal word-preview-modal" role="dialog" aria-modal="true" aria-label={uiText?.pagePreview}>
               <div className="page-preview-header"><div><b>{uiText?.pagePreview}</b></div><button className="icon-button" onClick={() => setPagePreviewOpen(false)}><X size={18} /></button></div>
-              <div className={`word-preview-stage preview-layout-${previewLayout}`}><div className="word-preview-page" style={{ transform: `scale(${previewZoom / 100})` }}><i /><i /><i /><i /><i /><i /></div>{previewLayout === 'spread' && <div className="word-preview-page word-preview-page-second" style={{ transform: `scale(${previewZoom / 100})` }}><i /><i /><i /><i /><i /><i /></div>}</div>
+              <div ref={previewRef} className={`word-preview-stage preview-layout-${previewLayout}`} />
               <div className="word-preview-footer">
-                <button className="icon-button" disabled={previewIndex <= 1} onClick={() => { const next = Math.max(1, previewIndex - 1); setPreviewIndex(next); viewerRef.current?.querySelectorAll('.docx-wrapper > section.docx, .paper-page')?.[next - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>‹</button>
+                <button className="icon-button" disabled={previewIndex <= 1} onClick={() => setPreviewIndex((index) => Math.max(1, index - 1))}>‹</button>
                 <span>{previewIndex} {uiText?.pagesOf} {pageCount}</span>
-                <button className="icon-button" disabled={previewIndex >= pageCount} onClick={() => { const next = Math.min(pageCount, previewIndex + 1); setPreviewIndex(next); viewerRef.current?.querySelectorAll('.docx-wrapper > section.docx, .paper-page')?.[next - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>›</button>
+                <button className="icon-button" disabled={previewIndex >= pageCount} onClick={() => setPreviewIndex((index) => Math.min(pageCount, index + 1))}>›</button>
                 <label className="zoom-control">−<input type="range" min="50" max="125" value={previewZoom} onChange={(event) => setPreviewZoom(Number(event.target.value))} />+ <b>{previewZoom}%</b></label>
               </div>
             </div>

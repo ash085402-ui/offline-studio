@@ -314,6 +314,12 @@ const COMMON_TYPOS = {
   en: { labaratory: 'laboratory', labortory: 'laboratory', teh: 'the', adnd: 'and', recieve: 'receive', documnet: 'document', programm: 'program', studnet: 'student', tehre: 'there' },
 }
 
+const SPELLING_SUFFIXES = {
+  hy: ['ներից', 'ներով', 'ներում', 'ների', 'ները', 'երով', 'երին', 'երից', 'երով', 'ությամբ', 'ություն', 'ական', 'ության', 'ներին', 'ները', 'եր', 'ներ', 'ից', 'ով', 'ում', 'ին', 'ը', 'ն', 'ի', 'ա', 'ե'],
+  ru: ['иями', 'ями', 'ами', 'ого', 'ему', 'ыми', 'ими', 'ий', 'ый', 'ая', 'ое', 'ые', 'ов', 'ев', 'ам', 'ям', 'ах', 'ях', 'ей', 'ой', 'ом', 'ем', 'а', 'я', 'ы', 'и', 'у', 'ю', 'е'],
+  en: ['ing', 'ied', 'ed', 'es', 's', 'ly', 'er', 'est'],
+}
+
 function levenshteinDistance(a, b) {
   const rows = Array.from({ length: b.length + 1 }, (_, index) => index)
   for (let i = 1; i <= a.length; i += 1) {
@@ -335,7 +341,22 @@ function findSpellingSuggestion(word, languageCode) {
   const dictionary = SPELLING_DICTIONARY[languageCode]
   if (!dictionary || !normalized) return null
   if (dictionary.has(normalized)) return null
-  return null
+  if ((SPELLING_SUFFIXES[languageCode] || []).some((suffix) => (
+    normalized.length > suffix.length + 2 && dictionary.has(normalized.slice(0, -suffix.length))
+  ))) return null
+  const maxDistance = normalized.length >= 8 ? 2 : normalized.length >= 4 ? 1 : 0
+  if (!maxDistance) return null
+  let bestMatch = null
+  let bestDistance = maxDistance + 1
+  for (const candidate of dictionary) {
+    if (Math.abs(candidate.length - normalized.length) > maxDistance) continue
+    const distance = levenshteinDistance(normalized, candidate)
+    if (distance < bestDistance) {
+      bestMatch = candidate
+      bestDistance = distance
+    }
+  }
+  return bestDistance <= maxDistance ? bestMatch : null
 }
 
 const UI_TEXT = {
@@ -409,6 +430,43 @@ export default function App() {
   const fileMenuRef = useRef(null)
   const fileInputRef = useRef(null)
   const directoryInputRef = useRef(null)
+
+  useEffect(() => {
+    if (!pagePreviewOpen || !selectedId || !previewRef.current || !viewerRef.current) return
+    const sourcePages = [
+      ...viewerRef.current.querySelectorAll('.docx-wrapper > section.docx, .paper-page'),
+    ]
+    const stage = previewRef.current
+    stage.replaceChildren()
+    const pagesToShow = previewLayout === 'spread'
+      ? sourcePages.slice(previewIndex - 1, previewIndex + 1)
+      : sourcePages.slice(previewIndex - 1, previewIndex)
+    const sheets = pagesToShow.map((sourcePage) => {
+      const sheet = document.createElement('div')
+      sheet.className = 'word-preview-sheet'
+      const page = sourcePage.cloneNode(true)
+      page.setAttribute('contenteditable', 'false')
+      page.querySelectorAll('[contenteditable]').forEach((element) => element.setAttribute('contenteditable', 'false'))
+      sheet.append(page)
+      stage.append(sheet)
+      return sheet
+    })
+    const scaleSheets = () => {
+      const gap = previewLayout === 'spread' ? 18 : 0
+      const availableWidth = Math.max(0, (stage.clientWidth - gap * (sheets.length - 1)) / Math.max(sheets.length, 1))
+      const availableHeight = stage.clientHeight
+      sheets.forEach((sheet) => {
+        const page = sheet.firstElementChild
+        if (!page) return
+        const width = page.getBoundingClientRect().width
+        const height = page.getBoundingClientRect().height
+        if (!width || !height) return
+        const scale = Math.min(previewZoom / 100, availableWidth / width, availableHeight / height)
+        sheet.style.transform = `scale(${scale})`
+      })
+    }
+    scaleSheets()
+  }, [pagePreviewOpen, selectedId, busy, previewIndex, previewLayout, previewZoom, pageCount])
 
   useEffect(() => {
     const handleResize = () => setIsMobileDevice(window.innerWidth <= 768)
@@ -640,6 +698,10 @@ export default function App() {
     setNewDocFormat(defaultPaper)
     setCreateModalOpen(true)
   }
+  const openPagePreview = () => {
+    setPreviewIndex(1)
+    setPagePreviewOpen(true)
+  }
   const createDocument = async (event) => {
     event.preventDefault()
     setBusy(true)
@@ -790,9 +852,9 @@ export default function App() {
     const seen = new Set()
 
     try {
-      viewerRef.current?.querySelectorAll('mark.spell-error')?.forEach((mark) => {
-        mark.replaceWith(document.createTextNode(mark.textContent || ''))
-      })
+      const viewer = viewerRef.current
+      viewer?.querySelectorAll('mark.spell-error').forEach((mark) => mark.replaceWith(...mark.childNodes))
+      viewer?.normalize()
 
       if (selectedFile?.kind === 'PDF') {
         const pdfjs = await import('pdfjs-dist')
@@ -813,7 +875,7 @@ export default function App() {
             line.text += `${line.text ? ' ' : ''}${item.str}`
           }
           lines.forEach((line, lineIndex) => {
-            for (const match of line.text.matchAll(/[\p{L}][\p{L}'’-]*|[\p{L}]+/gu)) {
+            for (const match of line.text.matchAll(/[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu)) {
               const word = match[0]
               const suggestion = findSpellingSuggestion(word, language)
               if (suggestion) {
@@ -838,7 +900,7 @@ export default function App() {
           const lines = blockElements.length ? blockElements.map((element) => element.innerText || element.textContent || '') : String(page.innerText || page.textContent || '').split(/\n+/).filter(Boolean)
 
           lines.forEach((line, lineIndex) => {
-            for (const match of String(line).matchAll(/[\p{L}][\p{L}'’-]*|[\p{L}]+/gu)) {
+            for (const match of String(line).matchAll(/[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu)) {
               const word = match[0]
               const suggestion = findSpellingSuggestion(word, language)
               if (!suggestion) continue
@@ -847,30 +909,40 @@ export default function App() {
                 seen.add(key)
                 results.push({ word, suggestion, page: pageIndex + 1, line: lineIndex + 1 })
               }
+            }
+          })
 
-              const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT)
-              const textNodes = []
-              while (walker.nextNode()) textNodes.push(walker.currentNode)
-              textNodes.forEach((textNode) => {
-                if (!textNode.textContent?.includes(word)) return
-                const fragment = document.createDocumentFragment()
-                let cursor = 0
-                const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-                if (spellRedUnderline) {
-                  for (const found of textNode.textContent.matchAll(new RegExp(escaped, 'g'))) {
-                    fragment.append(document.createTextNode(textNode.textContent.slice(cursor, found.index)))
-                    const mark = document.createElement('mark')
-                    mark.className = 'spell-error'
-                    mark.title = suggestion
-                    mark.dataset.original = word
-                    mark.textContent = found[0]
-                    fragment.append(mark)
-                    cursor = found.index + found[0].length
-                  }
-                  fragment.append(document.createTextNode(textNode.textContent.slice(cursor)))
-                  textNode.replaceWith(fragment)
-                }
-              })
+          if (!spellRedUnderline) return
+          const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+              return node.parentElement?.closest('script, style, mark.spell-error')
+                ? NodeFilter.FILTER_REJECT
+                : NodeFilter.FILTER_ACCEPT
+            },
+          })
+          const textNodes = []
+          while (walker.nextNode()) textNodes.push(walker.currentNode)
+          textNodes.forEach((textNode) => {
+            const text = textNode.textContent || ''
+            const fragment = document.createDocumentFragment()
+            let cursor = 0
+            let changed = false
+            for (const match of text.matchAll(/[\p{L}\p{M}][\p{L}\p{M}'’-]*/gu)) {
+              const suggestion = findSpellingSuggestion(match[0], language)
+              if (!suggestion) continue
+              fragment.append(document.createTextNode(text.slice(cursor, match.index)))
+              const mark = document.createElement('mark')
+              mark.className = 'spell-error'
+              mark.title = suggestion
+              mark.dataset.original = match[0]
+              mark.textContent = match[0]
+              fragment.append(mark)
+              cursor = match.index + match[0].length
+              changed = true
+            }
+            if (changed) {
+              fragment.append(document.createTextNode(text.slice(cursor)))
+              textNode.replaceWith(fragment)
             }
           })
         })
@@ -941,19 +1013,33 @@ export default function App() {
       <MobileStudio
         files={files} selectedId={selectedId} setSelectedId={setSelectedId}
         activeView={activeView} setActiveView={setActiveView} search={search} setSearch={setSearch}
+        menuOpen={menuOpen} setMenuOpen={setMenuOpen}
         busy={busy} message={message} setMessage={setMessage} pageCount={pageCount}
-        editing={editing} toggleEditing={toggleEditing}
+        editing={editing} toggleEditing={toggleEditing} viewerRef={viewerRef}
+        openPrintPreview={openPrintPreview} closeSelectedFile={closeSelectedFile}
+        fileInputRef={fileInputRef} handleUpload={handleUpload} directoryInputRef={directoryInputRef} folders={folders}
+        fileDrawerOpen={fileDrawerOpen} setFileDrawerOpen={setFileDrawerOpen}
+        formatBytes={formatBytes} removeFile={removeFile} FILE_CATEGORIES={FILE_CATEGORIES}
+        openCategories={openCategories} setOpenCategories={setOpenCategories} resourceMemory={resourceMemory}
+        createModalOpen={createModalOpen} setCreateModalOpen={setCreateModalOpen}
+        createDocument={createDocument} newDocTitle={newDocTitle} setNewDocTitle={setNewDocTitle}
+        newDocText={newDocText} setNewDocText={setNewDocText}
+        newDocFormat={newDocFormat} setNewDocFormat={setNewDocFormat}
+        newDocOutputFormat={newDocOutputFormat} setNewDocOutputFormat={setNewDocOutputFormat}
+        PAPER_SIZES={PAPER_SIZES} fileCategory={fileCategory} setFileCategory={setFileCategory}
+        pinHash={pinHash} createPin={createPin} removePin={removePin} pinInput={pinInput} setPinInput={setPinInput}
+        pinSetup={pinSetup} setPinSetup={setPinSetup} securityMessage={securityMessage} lockApp={() => setLocked(true)}
         language={language} setLanguage={setLanguage} uiText={uiText}
         runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults}
         spellReportOpen={spellReportOpen} setSpellReportOpen={setSpellReportOpen}
         settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
-        pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen}
+        pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen} previewRef={previewRef}
         previewIndex={previewIndex} setPreviewIndex={setPreviewIndex}
         theme={theme} setTheme={setTheme} defaultPaper={defaultPaper} setDefaultPaper={setDefaultPaper}
         previewLayout={previewLayout} setPreviewLayout={setPreviewLayout} previewZoom={previewZoom} setPreviewZoom={setPreviewZoom}
         spellRedUnderline={spellRedUnderline} setSpellRedUnderline={setSpellRedUnderline}
         spellUnderlineEditing={spellUnderlineEditing} setSpellUnderlineEditing={setSpellUnderlineEditing}
-        openCreateModal={openCreateModal}
+        openCreateModal={openCreateModal} openPagePreview={openPagePreview}
       />
     )
   }
@@ -982,8 +1068,9 @@ export default function App() {
       runSpellCheck={runSpellCheck} spellChecking={spellChecking} spellResults={spellResults}
       spellReportOpen={spellReportOpen} setSpellReportOpen={setSpellReportOpen}
       settingsOpen={settingsOpen} setSettingsOpen={setSettingsOpen}
-      pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen}
+      pagePreviewOpen={pagePreviewOpen} setPagePreviewOpen={setPagePreviewOpen} previewRef={previewRef}
       previewIndex={previewIndex} setPreviewIndex={setPreviewIndex}
+      openCreateModal={openCreateModal} openPagePreview={openPagePreview}
       theme={theme} setTheme={setTheme} defaultPaper={defaultPaper} setDefaultPaper={setDefaultPaper}
       previewLayout={previewLayout} setPreviewLayout={setPreviewLayout} previewZoom={previewZoom} setPreviewZoom={setPreviewZoom}
       spellRedUnderline={spellRedUnderline} setSpellRedUnderline={setSpellRedUnderline}

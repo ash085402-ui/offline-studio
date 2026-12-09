@@ -12,7 +12,7 @@ export function DesktopStudio({
   busy, message, setMessage, pageCount, editing, toggleEditing,
   language, setLanguage, uiText, runSpellCheck, spellChecking, spellResults,
   spellReportOpen, setSpellReportOpen, settingsOpen, setSettingsOpen,
-  pagePreviewOpen, setPagePreviewOpen, previewIndex, setPreviewIndex,
+  pagePreviewOpen, setPagePreviewOpen, previewRef, previewIndex, setPreviewIndex, openPagePreview,
   theme, setTheme, defaultPaper, setDefaultPaper, previewLayout, setPreviewLayout,
   previewZoom, setPreviewZoom, spellRedUnderline, setSpellRedUnderline,
   spellUnderlineEditing, setSpellUnderlineEditing,
@@ -21,7 +21,7 @@ export function DesktopStudio({
   findCount, findIndex, replaceQuery, setReplaceQuery, replaceAllMatches,
   moveFindResult, goToPage, setGoToPage, navigateToPage, paperSize,
   previewOpen, setPreviewOpen, previewPage, changePreviewPage, copies, setCopies,
-  pageRange, setPageRange, printDocument, previewRef, createModalOpen, setCreateModalOpen,
+  pageRange, setPageRange, printDocument, createModalOpen, setCreateModalOpen,
   openCreateModal, createDocument, newDocTitle, setNewDocTitle, newDocText,
   setNewDocText, newDocFormat, setNewDocFormat, newDocOutputFormat, setNewDocOutputFormat, pinHash, createPin, unlock,
   removePin, pinInput, setPinInput, pinSetup, setPinSetup, resourceMemory, securityMessage, lockApp,
@@ -42,7 +42,7 @@ export function DesktopStudio({
         <nav className="section-nav" aria-label={uiText?.homePanel}>
           <button className={activeView === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('home')}><Activity size={17} /> {uiText?.homePanel}</button>
           <button className={activeView === 'documents' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('documents')}><FileText size={17} /> {uiText?.documents} <span className="nav-count">{files.length}</span></button>
-          {activeView !== 'home' && <button className="nav-item" onClick={openCreateModal}><Pencil size={17} /> {uiText?.newDocument}</button>}
+          <button className="nav-item" onClick={openCreateModal}><Pencil size={17} /> {uiText?.newDocument}</button>
           <button className={activeView === 'security' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('security')}><ShieldCheck size={17} /> {uiText?.security}</button>
           <button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings size={17} /> {uiText?.settings || 'Կարգավորումներ'}</button>
         </nav>
@@ -73,7 +73,7 @@ export function DesktopStudio({
               <>
                 <button className={`button ${editing ? 'button-primary icon-only' : 'button-quiet'}`} onClick={toggleEditing} title={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'} aria-label={editing ? 'Ավարտել խմբագրումը' : 'Խմբագրել'}>{editing ? <X size={16} /> : <><Pencil size={15} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>
                 <button className="button button-quiet" onClick={runSpellCheck} disabled={spellChecking} title={uiText?.check}><CheckCheck size={15} /><span>{spellChecking ? '...' : (uiText?.check || 'Ստուգել')}</span></button>
-                <button className="button button-quiet" onClick={() => setPagePreviewOpen(true)} title={uiText?.pagePreview} aria-label={uiText?.pagePreview}><Grid2X2 size={15} /></button>
+                <button className="button button-quiet" onClick={openPagePreview} title={uiText?.pagePreview} aria-label={uiText?.pagePreview}><Grid2X2 size={15} /></button>
                 <button className="button button-primary compact-button" onClick={openPrintPreview}><Printer size={15} /><span>{uiText?.print}</span></button>
                 <button className="button button-quiet" onClick={closeSelectedFile} title={uiText?.close}><X size={15} /></button>
               </>
@@ -196,11 +196,11 @@ export function DesktopStudio({
           <div className="page-preview-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setPagePreviewOpen(false)}>
             <div className="page-preview-modal word-preview-modal" role="dialog" aria-modal="true" aria-label={uiText?.pagePreview}>
               <div className="page-preview-header"><div><b>{uiText?.pagePreview}</b></div><button className="icon-button" onClick={() => setPagePreviewOpen(false)}><X size={18} /></button></div>
-              <div className={`word-preview-stage preview-layout-${previewLayout}`}><div className="word-preview-page" style={{ transform: `scale(${pageZoom / 100})` }}><i /><i /><i /><i /><i /><i /></div>{previewLayout === 'spread' && <div className="word-preview-page word-preview-page-second" style={{ transform: `scale(${pageZoom / 100})` }}><i /><i /><i /><i /><i /><i /></div>}</div>
+              <div ref={previewRef} className={`word-preview-stage preview-layout-${previewLayout}`} />
               <div className="word-preview-footer">
-                <button className="icon-button" disabled={previewIndex <= 1} onClick={() => { const next = Math.max(1, previewIndex - 1); setPreviewIndex(next); viewerRef.current?.querySelectorAll('.docx-wrapper > section.docx, .paper-page')?.[next - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>‹</button>
+                <button className="icon-button" disabled={previewIndex <= 1} onClick={() => setPreviewIndex((index) => Math.max(1, index - 1))}>‹</button>
                 <span>{previewIndex} {uiText?.pagesOf} {pageCount}</span>
-                <button className="icon-button" disabled={previewIndex >= pageCount} onClick={() => { const next = Math.min(pageCount, previewIndex + 1); setPreviewIndex(next); viewerRef.current?.querySelectorAll('.docx-wrapper > section.docx, .paper-page')?.[next - 1]?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>›</button>
+                <button className="icon-button" disabled={previewIndex >= pageCount} onClick={() => setPreviewIndex((index) => Math.min(pageCount, index + 1))}>›</button>
                 <label className="zoom-control">−<input type="range" min="50" max="125" value={pageZoom} onChange={(event) => setPageZoom(Number(event.target.value))} />+ <b>{pageZoom}%</b></label>
               </div>
             </div>
