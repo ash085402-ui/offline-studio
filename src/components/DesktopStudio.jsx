@@ -1,11 +1,14 @@
 import React from 'react'
 import {
-  Activity, ChevronDown, Database, EllipsisVertical, FileText, Pencil, Printer, Save, Search,
+  Activity, AudioLines, ChevronDown, Database, EllipsisVertical, FileImage, FileText, Pencil, Printer, Save, Search,
   ShieldCheck, Sparkles, Upload, X, Settings, CheckCheck, Grid2X2
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
 import { FileLibraryModal } from './FileLibraryModal'
 import { LocalSecuritySettings } from './LocalSecurity'
+import { MediaStudio } from './MediaStudio'
+import { ImageStudio } from './ImageStudio'
+import { GoogleSignIn } from './GoogleSignIn'
 
 export function DesktopStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
@@ -42,6 +45,8 @@ export function DesktopStudio({
         <nav className="section-nav" aria-label={uiText?.homePanel}>
           <button className={activeView === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('home')}><Activity size={17} /> {uiText?.homePanel}</button>
           <button className={activeView === 'documents' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('documents')}><FileText size={17} /> {uiText?.documents} <span className="nav-count">{files.length}</span></button>
+          <button className={activeView === 'media' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('media')}><AudioLines size={17} /> Մեդիա ստուդիա</button>
+          <button className={activeView === 'images' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('images')}><FileImage size={17} /> Պատկերների ստուդիա</button>
           <button className="nav-item" onClick={openCreateModal}><Pencil size={17} /> {uiText?.newDocument}</button>
           <button className={activeView === 'security' ? 'nav-item active' : 'nav-item'} onClick={() => setActiveView('security')}><ShieldCheck size={17} /> {uiText?.security}</button>
           <button className="nav-item" onClick={() => setSettingsOpen(true)}><Settings size={17} /> {uiText?.settings || 'Կարգավորումներ'}</button>
@@ -69,6 +74,7 @@ export function DesktopStudio({
             ) : <span className="topbar-path">DESKTOP STUDIO <span>/</span> {activeView.toUpperCase()}</span>}
           </div>
           <div className="topbar-actions">
+            <GoogleSignIn />
             {activeView === 'documents' && selectedId && (
               <>
                 {canEdit && <button className={`button ${editing ? 'button-primary' : 'button-quiet'}`} onClick={editing ? saveDocument : toggleEditing} disabled={editing && busy} title={editing ? 'Պահպանել' : uiText?.edit} aria-label={editing ? 'Պահպանել' : uiText?.edit}>{editing ? <><Save size={15} /><span>Պահպանել</span></> : <><Pencil size={15} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>}
@@ -147,6 +153,9 @@ export function DesktopStudio({
             </section>
           </div>
         )}
+
+        {activeView === 'media' && <MediaStudio />}
+        {activeView === 'images' && <ImageStudio />}
 
         {activeView === 'security' && (
           <div className="page-content security-page">

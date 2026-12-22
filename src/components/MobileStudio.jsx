@@ -1,10 +1,13 @@
 import React from 'react'
 import {
-  Activity, EllipsisVertical, FilePlus2, FileText, Menu, Printer, Save, ShieldCheck, Sparkles, Upload, X, Settings, CheckCheck, Grid2X2
+  Activity, AudioLines, EllipsisVertical, FileImage, FilePlus2, FileText, Menu, Printer, Save, ShieldCheck, Sparkles, Upload, X, Settings, CheckCheck, Grid2X2
 } from 'lucide-react'
 import { CreateDocumentModal } from './CreateDocumentModal'
 import { FileLibraryModal } from './FileLibraryModal'
 import { LocalSecuritySettings } from './LocalSecurity'
+import { MediaStudio } from './MediaStudio'
+import { ImageStudio } from './ImageStudio'
+import { GoogleSignIn } from './GoogleSignIn'
 
 export function MobileStudio({
   files, selectedId, setSelectedId, activeView, setActiveView, search, setSearch,
@@ -37,6 +40,7 @@ export function MobileStudio({
           </div> : <span className="topbar-path" style={{ fontSize: '13px' }}><b>MOBILE</b> / {activeView.toUpperCase()}</span>}
         </div>
         <div className="topbar-actions">
+          <GoogleSignIn />
           {activeView === 'documents' && selectedId && (
             <>
               {canEdit && <button className={`button ${editing ? 'button-primary' : 'button-quiet'}`} onClick={editing ? saveDocument : toggleEditing} disabled={editing && busy} title={editing ? 'Պահպանել' : uiText?.edit} aria-label={editing ? 'Պահպանել' : uiText?.edit}>{editing ? <><Save size={14} /><span>Պահպանել</span></> : <><FileText size={14} /><span>{uiText?.edit || 'Խմբագրել'}</span></>}</button>}
@@ -62,6 +66,8 @@ export function MobileStudio({
             </div>
             <button className="nav-item" onClick={() => { setActiveView('home'); setMenuOpen(false) }}><Activity size={16} /> {uiText?.home}</button>
             <button className="nav-item" onClick={() => { setActiveView('documents'); setMenuOpen(false) }}><FileText size={16} /> {uiText?.documents} ({files.length})</button>
+            <button className="nav-item" onClick={() => { setActiveView('media'); setMenuOpen(false) }}><AudioLines size={16} /> Մեդիա ստուդիա</button>
+            <button className="nav-item" onClick={() => { setActiveView('images'); setMenuOpen(false) }}><FileImage size={16} /> Պատկերների ստուդիա</button>
             <button className="nav-item" onClick={() => { openCreateModal(); setMenuOpen(false) }}><FilePlus2 size={16} /> {uiText?.newDocument}</button>
             <button className="nav-item" onClick={() => { setActiveView('security'); setMenuOpen(false) }}><ShieldCheck size={16} /> {uiText?.security}</button>
             <button className="nav-item" onClick={() => { setSettingsOpen(true); setMenuOpen(false) }}><Settings size={16} /> {uiText?.settings || 'Կարգավորումներ'}</button>
@@ -103,6 +109,9 @@ export function MobileStudio({
             <div ref={viewerRef} style={{ flex: 1, overflow: 'auto', padding: '12px', background: '#050811' }} className="document-pages" />
           </div>
         )}
+
+        {activeView === 'media' && <MediaStudio />}
+        {activeView === 'images' && <ImageStudio />}
 
         {activeView === 'security' && (
           <div style={{ padding: '16px', color: '#fff' }}>
