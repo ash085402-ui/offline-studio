@@ -35,7 +35,7 @@ export function DesktopStudio({
 }) {
   const pageZoom = previewZoom
   return (
-    <div className="desktop-studio-wrapper" style={{ display: 'flex', width: '100%', height: '100vh', overflow: 'hidden' }}>
+    <div className={`desktop-studio-wrapper ${activeView === 'images' ? 'image-view-shell' : ''}`} style={{ display: 'flex', width: '100%', height: activeView === 'images' ? 'auto' : '100vh', minHeight: '100vh', overflow: activeView === 'images' ? 'visible' : 'hidden' }}>
       <aside className="sidebar sidebar-desktop">
         <div className="brand-row">
           <span className="brand-mark"><Sparkles size={17} /></span>
@@ -59,7 +59,7 @@ export function DesktopStudio({
         <div className="side-bottom"><span className="status-dot" /> {uiText?.desktopMode} <span className="version">v10.0</span></div>
       </aside>
 
-      <main className="main-area" style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <main className={`main-area ${activeView === 'images' ? 'image-main-area' : ''}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0 }}>
         <header className="topbar">
           <div className="topbar-leading">
             {activeView === 'documents' ? (

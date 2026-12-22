@@ -26,7 +26,7 @@ export function MobileStudio({
   spellUnderlineEditing, setSpellUnderlineEditing, openCreateModal,
 }) {
   return (
-    <div className="mobile-studio-wrapper" style={{ display: 'flex', flexDirection: 'column', width: '100%', height: '100vh', overflow: 'hidden' }}>
+    <div className={`mobile-studio-wrapper ${activeView === 'images' ? 'image-view-shell' : ''}`} style={{ display: 'flex', flexDirection: 'column', width: '100%', height: activeView === 'images' ? 'auto' : '100vh', minHeight: '100vh', overflow: activeView === 'images' ? 'visible' : 'hidden' }}>
       <header className="topbar" style={{ padding: '0 12px', height: '56px' }}>
         <div className="topbar-leading" style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <button className="icon-button" onClick={() => setMenuOpen(true)} aria-label="Մենյու"><Menu size={20} /></button>
@@ -77,7 +77,7 @@ export function MobileStudio({
 
       {message && <div className="notice" style={{ margin: '8px' }}><span>{message}</span><button className="icon-button" onClick={() => setMessage('')}><X size={14} /></button></div>}
 
-      <main style={{ flex: 1, overflowY: 'auto', position: 'relative', display: 'flex', flexDirection: 'column' }}>
+      <main className={activeView === 'images' ? 'image-main-area' : ''} style={{ flex: 1, overflowY: activeView === 'images' ? 'visible' : 'auto', minHeight: activeView === 'images' ? 'auto' : 0, position: 'relative', display: 'flex', flexDirection: 'column' }}>
         {activeView === 'home' && (
           <div className="welcome-page">
             <section className="welcome-stage">
